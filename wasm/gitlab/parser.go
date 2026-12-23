@@ -135,6 +135,7 @@ type vulnerability struct {
 
 type scan struct {
 	Type    string `json:"type"`
+	Status  string `json:"status"` // success or failure
 	Scanner struct {
 		ID      string `json:"id"`
 		Name    string `json:"name"`
@@ -147,6 +148,7 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 	return func(yield func(domain.RawFinding, error) bool) {
 		dec := json.NewDecoder(r)
 		var sc *scan
+		scanned := false
 		err := parseutil.Object(dec, func(key string) error {
 			switch key {
 			case "scan":
@@ -157,6 +159,7 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 				sc = &s
 				return nil
 			case "vulnerabilities":
+				scanned = true
 				return parseutil.ArrayWith(dec, pc, "vulnerabilities", func() error {
 					var v vulnerability
 					raw, err := parseutil.Element(dec, &v)
@@ -179,6 +182,10 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 		})
 		if err != nil && !errors.Is(err, errStop) {
 			yield(domain.RawFinding{}, fmt.Errorf("gitlab: %w", err))
+		}
+		// Without scan.type the kind of an empty report is not known, so it is not said.
+		if err == nil && scanned && sc != nil && sc.Type != "" && !strings.EqualFold(sc.Status, "failure") && pc.Scanner != nil {
+			pc.Scanner("gitlab-" + kind(vulnerability{}, sc))
 		}
 	}
 }

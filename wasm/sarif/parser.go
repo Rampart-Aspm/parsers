@@ -87,6 +87,9 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 
 			var driverName string
 			var driverVersion string
+			// scanned: the run has a results array. SARIF 2.1.0 section 3.14.23: an empty one means that the tool looked and found
+			// nothing; without one, the run says nothing about the code.
+			scanned, failed := false, false
 			ruleMetadata := make(map[string]sarifRule)
 
 			// Walk run object keys
@@ -118,6 +121,20 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 					driverVersion = toolObj.Driver.Version
 					for _, r := range toolObj.Driver.Rules {
 						ruleMetadata[r.ID] = r
+					}
+
+				case "invocations":
+					var invocations []struct {
+						ExecutionSuccessful *bool `json:"executionSuccessful"`
+					}
+					if err := dec.Decode(&invocations); err != nil {
+						yield(domain.RawFinding{}, fmt.Errorf("sarif: decoding invocations failed: %w", err))
+						return
+					}
+					for _, inv := range invocations {
+						if inv.ExecutionSuccessful != nil && !*inv.ExecutionSuccessful {
+							failed = true
+						}
 					}
 
 				case "results":
@@ -154,6 +171,7 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 						yield(domain.RawFinding{}, fmt.Errorf("sarif: closing results array failed: %w", err))
 						return
 					}
+					scanned = true
 
 				default:
 					// Skip unneeded run keys
@@ -169,6 +187,9 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 			if _, err := dec.Token(); err != nil {
 				yield(domain.RawFinding{}, fmt.Errorf("sarif: closing run object failed: %w", err))
 				return
+			}
+			if pc.Scanner != nil && scanned && !failed && driverName != "" {
+				pc.Scanner(normalize.CanonicalScannerFamily(driverName))
 			}
 		}
 	}
