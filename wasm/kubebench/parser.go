@@ -77,41 +77,47 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 		br := bufio.NewReader(r)
 		peek, _ := br.Peek(256)
 		trimmed := bytes.TrimSpace(peek)
+		dec := json.NewDecoder(br)
+		scanned, stopped := false, false
 
-		if len(trimmed) > 0 && trimmed[0] == '[' {
-			dec := json.NewDecoder(br)
-			_ = parseutil.ArrayWith(dec, pc, "root", func() error {
+		controls := func(label string) error {
+			scanned = true
+			return parseutil.ArrayWith(dec, pc, label, func() error {
 				var ctrl kbControl
 				raw, err := parseutil.Element(dec, &ctrl)
 				if err != nil {
 					return err
 				}
 				if !p.yieldControl(ctx, ctrl, raw, yield) {
+					stopped = true
 					return io.EOF
 				}
 				return nil
 			})
-			return
 		}
 
-		dec := json.NewDecoder(br)
-		_ = parseutil.Object(dec, func(key string) error {
-			if key != "Controls" {
-				var skip any
-				return dec.Decode(&skip)
-			}
-			return parseutil.ArrayWith(dec, pc, "Controls", func() error {
-				var ctrl kbControl
-				raw, err := parseutil.Element(dec, &ctrl)
-				if err != nil {
-					return err
+		var err error
+		if len(trimmed) > 0 && trimmed[0] == '[' {
+			err = controls("root")
+		} else {
+			err = parseutil.Object(dec, func(key string) error {
+				if key != "Controls" {
+					var skip any
+					return dec.Decode(&skip)
 				}
-				if !p.yieldControl(ctx, ctrl, raw, yield) {
-					return io.EOF
-				}
-				return nil
+				return controls("Controls")
 			})
-		})
+		}
+		if stopped {
+			return
+		}
+		if err != nil { // a report that is cut short is not a clean one
+			yield(domain.RawFinding{}, fmt.Errorf("kube-bench: %w", err))
+			return
+		}
+		if scanned && pc.Scanner != nil {
+			pc.Scanner("kube-bench")
+		}
 	}
 }
 

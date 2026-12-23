@@ -37,6 +37,9 @@ Rampart uses out-of-process, sandboxed parsing engines decoupled from the core h
      ```
    - **Zero-Hardcoding Guarantee**: Every scanner unmarshals its native JSON record directly into `attributes` and `raw_payload`. The host ingestion engine stores them in `occurrence.normalized` and `occurrence.raw`, and the Rampart UI dynamically detects data types (safe links, mailto, monospace commit SHAs with quick copy, markdown guides, and badges) without hardcoded schemas.
    - Errors, diagnostics, and recovery hints are logged to `stderr`.
+   - Two kinds of line are not findings. A parser writes them only when the server asks for them through its environment:
+     - `{"__record_error": {"where": "...", "message": "..."}}` with `RAMPART_RECORD_ERRORS=1`: a record that could not be read;
+     - `{"__scanner": "semgrep"}` with `RAMPART_SCANNERS=1`: the family of a tool whose results were read to the end, also when there are none. Without it, a clean report of a tool whose family is not the parser's name closes nothing. Do not write it for a tool that says its scan failed.
 
 > [!NOTE]
 > **SBOM Architecture Separation**: Software Bill of Materials formats (CycloneDX, SPDX) follow a dedicated inventory ingestion pipeline (`ClusterSBOMParser`) rather than finding occurrence parsers. SBOMs construct component dependency trees and package inventories, which Rampart continuously correlates against threat intelligence advisories (NVD, OSV, KEV).

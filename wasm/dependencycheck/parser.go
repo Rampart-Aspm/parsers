@@ -74,12 +74,14 @@ type dcDependency struct {
 func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext) iter.Seq2[domain.RawFinding, error] {
 	return func(yield func(domain.RawFinding, error) bool) {
 		dec := json.NewDecoder(r)
+		scanned := false
 
 		err := parseutil.Object(dec, func(key string) error {
 			if key != "dependencies" {
 				var skip any
 				return dec.Decode(&skip)
 			}
+			scanned = true
 
 			return parseutil.ArrayWith(dec, pc, "dependencies", func() error {
 				var dep dcDependency
@@ -112,6 +114,9 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 
 		if err != nil && err != io.EOF && !strings.Contains(err.Error(), "stop") {
 			yield(domain.RawFinding{}, err)
+		}
+		if err == nil && scanned && pc.Scanner != nil {
+			pc.Scanner("dependency-check")
 		}
 	}
 }

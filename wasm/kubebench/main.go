@@ -27,6 +27,10 @@ func main() {
 		// The host wants a bad record reported, not the whole report stopped (docs/16 D13).
 		pc.RecordError = func(re domain.RecordError) { _ = enc.Encode(map[string]domain.RecordError{"__record_error": re}) }
 	}
+	if os.Getenv("RAMPART_SCANNERS") == "1" {
+		// The host wants to know whose results these are, also when there are none (docs/16 D226).
+		pc.Scanner = func(family string) { _ = enc.Encode(map[string]string{"__scanner": family}) }
+	}
 
 	for f, err := range p.Parse(ctx, os.Stdin, pc) {
 		if err != nil {
