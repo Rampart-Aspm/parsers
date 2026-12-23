@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.0]
+
+- feat: `sonarqube` reads the security issues and hotspots of SonarQube Server and SonarQube Cloud, from the pages of their Web API.
+
 ## [0.2.1]
 
 - fix(chart): remove `openvex` from report parsers (`ClusterParser`). OpenVEX triage reader is now shipped in `rampart-sbom-parsers` (`ClusterSBOMParser/sbom-openvex`) alongside CycloneDX embedded `extractVEX`.

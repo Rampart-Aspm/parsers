@@ -1,0 +1,298 @@
+{
+  "total": 6,
+  "p": 1,
+  "ps": 3,
+  "paging": {
+    "pageIndex": 1,
+    "pageSize": 3,
+    "total": 6
+  },
+  "effortTotal": 180,
+  "issues": [
+    {
+      "key": "AX1",
+      "rule": "java:S3649",
+      "severity": "BLOCKER",
+      "component": "acme:shop:src/main/java/acme/OrderDao.java",
+      "project": "acme:shop",
+      "line": 42,
+      "hash": "0a1b",
+      "textRange": {
+        "startLine": 42,
+        "endLine": 42,
+        "startOffset": 8,
+        "endOffset": 40
+      },
+      "flows": [],
+      "status": "OPEN",
+      "message": "Change this code to not construct SQL queries directly from user-controlled data.",
+      "effort": "30min",
+      "debt": "30min",
+      "author": "dev@acme.example",
+      "tags": [
+        "cwe"
+      ],
+      "creationDate": "2026-12-01T10:00:00+0000",
+      "updateDate": "2026-12-02T10:00:00+0000",
+      "type": "VULNERABILITY",
+      "cleanCodeAttribute": "COMPLETE",
+      "cleanCodeAttributeCategory": "INTENTIONAL",
+      "impacts": [
+        {
+          "softwareQuality": "SECURITY",
+          "severity": "BLOCKER"
+        }
+      ],
+      "issueStatus": "OPEN"
+    },
+    {
+      "key": "AX2",
+      "rule": "java:S5443",
+      "severity": "CRITICAL",
+      "component": "acme:shop:src/main/java/acme/Export.java",
+      "project": "acme:shop",
+      "line": 17,
+      "hash": "0a1c",
+      "textRange": {
+        "startLine": 17,
+        "endLine": 17,
+        "startOffset": 8,
+        "endOffset": 40
+      },
+      "flows": [],
+      "status": "OPEN",
+      "message": "Make sure publicly writable directories are used safely here.",
+      "effort": "30min",
+      "debt": "30min",
+      "author": "dev@acme.example",
+      "tags": [
+        "cwe"
+      ],
+      "creationDate": "2026-12-01T10:00:00+0000",
+      "updateDate": "2026-12-02T10:00:00+0000",
+      "type": "VULNERABILITY",
+      "cleanCodeAttribute": "COMPLETE",
+      "cleanCodeAttributeCategory": "INTENTIONAL",
+      "impacts": [
+        {
+          "softwareQuality": "SECURITY",
+          "severity": "HIGH"
+        }
+      ],
+      "issueStatus": "OPEN"
+    },
+    {
+      "key": "AX3",
+      "rule": "java:S1144",
+      "severity": "MAJOR",
+      "component": "acme:shop:src/main/java/acme/Export.java",
+      "project": "acme:shop",
+      "line": 90,
+      "hash": "0a1d",
+      "textRange": {
+        "startLine": 90,
+        "endLine": 90,
+        "startOffset": 8,
+        "endOffset": 40
+      },
+      "flows": [],
+      "status": "OPEN",
+      "message": "Remove this unused private \"trim\" method.",
+      "effort": "30min",
+      "debt": "30min",
+      "author": "dev@acme.example",
+      "tags": [
+        "cwe"
+      ],
+      "creationDate": "2026-12-01T10:00:00+0000",
+      "updateDate": "2026-12-02T10:00:00+0000",
+      "type": "CODE_SMELL",
+      "cleanCodeAttribute": "COMPLETE",
+      "cleanCodeAttributeCategory": "INTENTIONAL",
+      "impacts": [
+        {
+          "softwareQuality": "MAINTAINABILITY",
+          "severity": "MEDIUM"
+        }
+      ],
+      "issueStatus": "OPEN"
+    }
+  ],
+  "components": [
+    {
+      "key": "acme:shop:src/main/java/acme/Export.java",
+      "enabled": true,
+      "qualifier": "FIL",
+      "name": "Export.java",
+      "longName": "src/main/java/acme/Export.java",
+      "path": "src/main/java/acme/Export.java"
+    },
+    {
+      "key": "acme:shop:src/main/java/acme/OrderDao.java",
+      "enabled": true,
+      "qualifier": "FIL",
+      "name": "OrderDao.java",
+      "longName": "src/main/java/acme/OrderDao.java",
+      "path": "src/main/java/acme/OrderDao.java"
+    }
+  ],
+  "rules": [
+    {
+      "key": "java:S3649",
+      "name": "Database queries should not be vulnerable to injection attacks",
+      "lang": "java",
+      "status": "READY",
+      "langName": "Java"
+    }
+  ],
+  "facets": []
+}
+{
+  "total": 6,
+  "p": 2,
+  "ps": 3,
+  "paging": {
+    "pageIndex": 2,
+    "pageSize": 3,
+    "total": 6
+  },
+  "effortTotal": 180,
+  "issues": [
+    {
+      "key": "AX4",
+      "rule": "secrets:S6290",
+      "severity": "BLOCKER",
+      "component": "acme:shop:config/dev.properties",
+      "project": "acme:shop",
+      "line": 3,
+      "hash": "0a1e",
+      "textRange": {
+        "startLine": 3,
+        "endLine": 3,
+        "startOffset": 8,
+        "endOffset": 40
+      },
+      "flows": [],
+      "status": "OPEN",
+      "message": "Make sure the access key granting access to this AWS account gets revoked, changed, and removed from the code.",
+      "effort": "30min",
+      "debt": "30min",
+      "author": "dev@acme.example",
+      "tags": [
+        "cwe"
+      ],
+      "creationDate": "2026-12-01T10:00:00+0000",
+      "updateDate": "2026-12-02T10:00:00+0000",
+      "type": "VULNERABILITY",
+      "cleanCodeAttribute": "COMPLETE",
+      "cleanCodeAttributeCategory": "INTENTIONAL",
+      "impacts": [
+        {
+          "softwareQuality": "SECURITY",
+          "severity": "BLOCKER"
+        }
+      ],
+      "issueStatus": "OPEN"
+    },
+    {
+      "key": "AX5",
+      "rule": "docker:S6471",
+      "severity": "MAJOR",
+      "component": "acme:shop:Dockerfile",
+      "project": "acme:shop",
+      "line": 1,
+      "hash": "0a1f",
+      "textRange": {
+        "startLine": 1,
+        "endLine": 1,
+        "startOffset": 8,
+        "endOffset": 40
+      },
+      "flows": [],
+      "status": "OPEN",
+      "message": "Make sure that running the image as \"root\" is safe here.",
+      "effort": "30min",
+      "debt": "30min",
+      "author": "dev@acme.example",
+      "tags": [
+        "cwe"
+      ],
+      "creationDate": "2026-12-01T10:00:00+0000",
+      "updateDate": "2026-12-02T10:00:00+0000",
+      "type": "VULNERABILITY",
+      "cleanCodeAttribute": "COMPLETE",
+      "cleanCodeAttributeCategory": "INTENTIONAL",
+      "impacts": [
+        {
+          "softwareQuality": "SECURITY",
+          "severity": "MEDIUM"
+        }
+      ],
+      "issueStatus": "OPEN"
+    },
+    {
+      "key": "AX6",
+      "rule": "java:S2245",
+      "severity": "MINOR",
+      "component": "acme:shop:src/main/java/acme/Token.java",
+      "project": "acme:shop",
+      "line": 11,
+      "hash": "0a20",
+      "textRange": {
+        "startLine": 11,
+        "endLine": 11,
+        "startOffset": 8,
+        "endOffset": 40
+      },
+      "flows": [],
+      "status": "RESOLVED",
+      "message": "Make sure that using this pseudorandom number generator is safe here.",
+      "effort": "30min",
+      "debt": "30min",
+      "author": "dev@acme.example",
+      "tags": [
+        "cwe"
+      ],
+      "creationDate": "2026-12-01T10:00:00+0000",
+      "updateDate": "2026-12-02T10:00:00+0000",
+      "type": "VULNERABILITY",
+      "cleanCodeAttribute": "COMPLETE",
+      "cleanCodeAttributeCategory": "INTENTIONAL",
+      "impacts": [
+        {
+          "softwareQuality": "SECURITY",
+          "severity": "LOW"
+        }
+      ],
+      "issueStatus": "ACCEPTED"
+    }
+  ],
+  "components": [
+    {
+      "key": "acme:shop:Dockerfile",
+      "enabled": true,
+      "qualifier": "FIL",
+      "name": "Dockerfile",
+      "longName": "Dockerfile",
+      "path": "Dockerfile"
+    },
+    {
+      "key": "acme:shop:config/dev.properties",
+      "enabled": true,
+      "qualifier": "FIL",
+      "name": "dev.properties",
+      "longName": "config/dev.properties",
+      "path": "config/dev.properties"
+    },
+    {
+      "key": "acme:shop:src/main/java/acme/Token.java",
+      "enabled": true,
+      "qualifier": "FIL",
+      "name": "Token.java",
+      "longName": "src/main/java/acme/Token.java",
+      "path": "src/main/java/acme/Token.java"
+    }
+  ],
+  "rules": [],
+  "facets": []
+}

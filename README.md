@@ -63,6 +63,7 @@ Rampart uses out-of-process, sandboxed parsing engines decoupled from the core h
 | `sarif` | `sast`/`iac` | OASIS SARIF v2.1.0 | Industry standard SARIF logs (Semgrep, Trivy, CodeQL, ESLint) |
 | `semgrep` | `sast` | Semgrep JSON v1.x+ | Static analysis findings with line-range code snippets |
 | `snyk` | `sca` | Snyk JSON v1.x+ | Open-source dependency vulnerabilities and remediation advice |
+| `sonarqube` | `sast`/`secret`/`iac` | SonarQube Server and Cloud, `api/issues/search` and `api/hotspots/search` | Security issues and hotspots; see [SonarQube](#sonarqube) |
 | `trivy` | `sca`/`secret` | Aqua Security Trivy JSON schema v2 | Comprehensive vulnerability, secret, and license scan |
 | `trufflehog` | `secret` | Trufflehog v3 JSONL | High-entropy secrets and verified credential detection |
 
@@ -74,6 +75,28 @@ Rampart uses out-of-process, sandboxed parsing engines decoupled from the core h
 | `genericjson` | `sast`/`sca` | Rampart Generic v1 & DefectDojo Generic | Universal finding schema for custom in-house tools |
 | `nuclei` | `dast` | ProjectDiscovery Nuclei JSONL | Fast and customizable vulnerability scanner |
 | `zap` | `dast` | OWASP ZAP Alert JSON / XML | Dynamic web application vulnerability assessments |
+
+---
+
+## SonarQube
+
+SonarQube has no report file, so CI downloads the answer of its Web API and uploads it. Put every page in one file, one after the other:
+
+```bash
+for page in $(seq 1 20); do
+  curl -sf -H "Authorization: Bearer $SONAR_TOKEN" \
+    "$SONAR_URL/api/issues/search?components=$PROJECT&resolved=false&additionalFields=rules&ps=500&p=$page" > page.json
+  cat page.json >> sonarqube.json
+  [ "$(jq '.paging.pageIndex * .paging.pageSize >= .paging.total' page.json)" = true ] && break
+done
+```
+
+- On SonarQube Cloud the parameter is `componentKeys` in place of `components`.
+- Security hotspots are another call, `api/hotspots/search?project=$PROJECT&status=TO_REVIEW&ps=500` (`projectKey` on SonarQube Cloud). Its pages can go in the same file or in their own.
+- Only issues with an impact on security are read, or those of the type `VULNERABILITY` on a server without impacts. Bugs and code smells are not. Neither is what someone accepted, marked as a false positive or reviewed in SonarQube.
+- The severity is that of the impact on security. A hotspot is one step under its probability, because it is code to review and not yet a vulnerability.
+- When a page is missing, the run ends with an error that says so, and no finding is closed. SonarQube gives at most 10,000 results for one search.
+- SonarQube does not send CWE numbers in these answers, so the findings have none.
 
 ---
 
