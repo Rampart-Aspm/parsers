@@ -119,7 +119,7 @@ jobs:
 
       - name: Run Lua & Core Unit Tests
         run: |
-          go test -v ./lua/... ./pkg/...
+          go test -v ./wasm ./lua/... ./pkg/...
 
   publish-oci:
     name: Publish OCI (${{ matrix.parser.name }})
