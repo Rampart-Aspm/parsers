@@ -59,12 +59,14 @@ Rampart uses out-of-process, sandboxed parsing engines decoupled from the core h
 | `grype` | `sca`/`container` | Anchore Grype JSON | Vulnerability scanner for container images and filesystems |
 | `kubebench` | `compliance` | CIS Kubernetes Benchmark JSON | Node and cluster CIS benchmark compliance controls |
 | `openvex` | `vex` | OpenVEX JSON decisions | Machine-readable vulnerability assertions and exploitability statements |
+| `policyreport` | `compliance` | `PolicyReport` (wgpolicyk8s.io, reports.x-k8s.io), `Report` (openreports.io) | Results of Kyverno, Falco, Kubewarden and other engines; see [Reports of a cluster](#reports-of-a-cluster) |
 | `prowler` | `cloud` | Prowler AWS / Azure / GCP JSON | Cloud infrastructure posture and compliance audit |
 | `sarif` | `sast`/`iac` | OASIS SARIF v2.1.0 | Industry standard SARIF logs (Semgrep, Trivy, CodeQL, ESLint) |
 | `semgrep` | `sast` | Semgrep JSON v1.x+ | Static analysis findings with line-range code snippets |
 | `snyk` | `sca` | Snyk JSON v1.x+ | Open-source dependency vulnerabilities and remediation advice |
 | `sonarqube` | `sast`/`secret`/`iac` | SonarQube Server and Cloud, `api/issues/search` and `api/hotspots/search` | Security issues and hotspots; see [SonarQube](#sonarqube) |
 | `trivy` | `sca`/`secret` | Aqua Security Trivy JSON schema v2 | Comprehensive vulnerability, secret, and license scan |
+| `trivyoperator` | `sca`/`secret`/`iac`/`compliance` | Trivy Operator resources (aquasecurity.github.io) | Vulnerabilities, exposed secrets and checks of what runs in a cluster; see [Reports of a cluster](#reports-of-a-cluster) |
 | `trufflehog` | `secret` | Trufflehog v3 JSONL | High-entropy secrets and verified credential detection |
 
 ### Lua Parsers (`lua/`)
@@ -75,6 +77,14 @@ Rampart uses out-of-process, sandboxed parsing engines decoupled from the core h
 | `genericjson` | `sast`/`sca` | Rampart Generic v1 & DefectDojo Generic | Universal finding schema for custom in-house tools |
 | `nuclei` | `dast` | ProjectDiscovery Nuclei JSONL | Fast and customizable vulnerability scanner |
 | `zap` | `dast` | OWASP ZAP Alert JSON / XML | Dynamic web application vulnerability assessments |
+
+### Reports of a cluster
+
+`trivyoperator` and `policyreport` read Kubernetes objects: one object, or a list of them as `kubectl get ... -o json` writes it.
+
+- A finding is about the workload. A report names the ReplicaSet or the Pod, whose name changes with every deploy, so the annotation `rampart.aspm.dev/subject` on the object is used in its place when it is there. Rampart's collector writes it. Without it, a new version of a workload gives new findings.
+- Of a policy report, `fail`, `warn` and `error` are findings. `error` says that the policy could not be evaluated, so what it found before is not taken as fixed. The engine is `source`, and without it the label `policy.kubernetes.io/engine`.
+- Of Trivy Operator, `SbomReport` and `ClusterComplianceReport` are not read: the first is an SBOM, the second repeats results of the other reports.
 
 ---
 

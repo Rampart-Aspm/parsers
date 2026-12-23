@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.4.0]
+
+- feat: `trivyoperator` reads the reports Trivy Operator keeps in a cluster: vulnerabilities, exposed secrets, and the checks of configuration, RBAC and infrastructure.
+- feat: `policyreport` reads `PolicyReport` (wgpolicyk8s.io, reports.x-k8s.io) and `Report` (openreports.io), as Kyverno, Falco and Kubewarden write them.
+
 ## [0.3.0]
 
 - feat: `sonarqube` reads the security issues and hotspots of SonarQube Server and SonarQube Cloud, from the pages of their Web API.

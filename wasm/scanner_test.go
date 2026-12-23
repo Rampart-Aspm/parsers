@@ -99,6 +99,12 @@ func TestAReportNamesItsScanner(t *testing.T) {
 		{"sonarqube", "both", `{"paging":{"total":0},"issues":[]}{"paging":{"total":0},"hotspots":[]}`, []string{"sonarqube", "sonarqube-hotspots"}, 0, false},
 		{"sonarqube", "a page is missing", `{"paging":{"pageIndex":1,"pageSize":1,"total":2},"issues":[{"key":"a"}]}`, nil, 0, true},
 		{"sonarqube", "an error answer", `{"errors":[{"msg":"Insufficient privileges"}]}`, nil, 0, true},
+		{"trivyoperator", "a clean report", `{"kind":"VulnerabilityReport","metadata":{"name":"r"},"report":{"vulnerabilities":[]}}`, []string{"trivy"}, 0, false},
+		{"trivyoperator", "an empty list", `{"kind":"List","items":[]}`, nil, 0, false},
+		{"trivyoperator", "cut short", `{"kind":"List","items":[`, nil, 0, true},
+		{"policyreport", "all pass", `{"kind":"PolicyReport","results":[{"source":"kyverno","policy":"p","result":"pass"}]}`, []string{"kyverno"}, 0, false},
+		{"policyreport", "nobody is named", `{"kind":"PolicyReport","results":[]}`, nil, 0, false},
+
 		{"sonarqube", "cut short", `{"paging":{"total":0},"issues":[`, nil, 0, true},
 	}
 	bins := map[string]string{}
@@ -121,7 +127,7 @@ func TestAReportNamesItsScanner(t *testing.T) {
 
 // The name is the family the findings carry: with another, the server would close nothing.
 func TestTheNameIsTheFamilyOfTheFindings(t *testing.T) {
-	for _, parser := range []string{"sarif", "dependencycheck", "kubebench", "gitlab", "sonarqube"} {
+	for _, parser := range []string{"sarif", "dependencycheck", "kubebench", "gitlab", "sonarqube", "trivyoperator"} {
 		bin := build(t, parser)
 		reports, err := filepath.Glob(filepath.Join(parser, "testdata", "*"))
 		if err != nil || len(reports) == 0 {
