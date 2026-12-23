@@ -1,0 +1,68 @@
+{
+  "paging": {
+    "pageIndex": 1,
+    "pageSize": 100,
+    "total": 3
+  },
+  "hotspots": [
+    {
+      "key": "H0",
+      "component": "acme:shop:src/main/java/acme/Http.java",
+      "project": "acme:shop",
+      "securityCategory": "sql-injection",
+      "vulnerabilityProbability": "HIGH",
+      "status": "TO_REVIEW",
+      "line": 20,
+      "message": "Make sure using a dynamically formatted SQL query is safe here.",
+      "messageFormattings": [],
+      "author": "dev@acme.example",
+      "creationDate": "2026-12-01T10:00:00+0000",
+      "updateDate": "2026-12-01T10:00:00+0000",
+      "flows": [],
+      "ruleKey": "java:S2077"
+    },
+    {
+      "key": "H1",
+      "component": "acme:shop:src/main/java/acme/Http.java",
+      "project": "acme:shop",
+      "securityCategory": "insecure-conf",
+      "vulnerabilityProbability": "LOW",
+      "status": "TO_REVIEW",
+      "line": 21,
+      "message": "Make sure this debug feature is deactivated before delivering the code in production.",
+      "messageFormattings": [],
+      "author": "dev@acme.example",
+      "creationDate": "2026-12-01T10:00:00+0000",
+      "updateDate": "2026-12-01T10:00:00+0000",
+      "flows": [],
+      "ruleKey": "java:S4507"
+    },
+    {
+      "key": "H2",
+      "component": "acme:shop:src/main/java/acme/Http.java",
+      "project": "acme:shop",
+      "securityCategory": "weak-cryptography",
+      "vulnerabilityProbability": "MEDIUM",
+      "status": "REVIEWED",
+      "line": 22,
+      "message": "Make sure that using this pseudorandom number generator is safe here.",
+      "messageFormattings": [],
+      "author": "dev@acme.example",
+      "creationDate": "2026-12-01T10:00:00+0000",
+      "updateDate": "2026-12-01T10:00:00+0000",
+      "flows": [],
+      "ruleKey": "java:S2245",
+      "resolution": "SAFE"
+    }
+  ],
+  "components": [
+    {
+      "key": "acme:shop:src/main/java/acme/Http.java",
+      "enabled": true,
+      "qualifier": "FIL",
+      "name": "Http.java",
+      "longName": "src/main/java/acme/Http.java",
+      "path": "src/main/java/acme/Http.java"
+    }
+  ]
+}

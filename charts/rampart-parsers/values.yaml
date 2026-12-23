@@ -16,6 +16,7 @@ defaultParsers:
   sarif: {enabled: true}
   semgrep: {enabled: true}
   snyk: {enabled: true}
+  sonarqube: {enabled: true}
   trivy: {enabled: true}
   trufflehog: {enabled: true}
   zap: {enabled: true}

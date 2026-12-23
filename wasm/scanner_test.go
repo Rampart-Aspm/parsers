@@ -93,6 +93,13 @@ func TestAReportNamesItsScanner(t *testing.T) {
 		{"gitlab", "the scan failed", `{"scan":{"type":"sast","status":"failure"},"vulnerabilities":[]}`, nil, 0, false},
 		{"gitlab", "no type", `{"scan":{"status":"success"},"vulnerabilities":[]}`, nil, 0, false},
 		{"gitlab", "no vulnerabilities key", `{"scan":{"type":"sast"}}`, nil, 0, false},
+
+		{"sonarqube", "no issue", `{"paging":{"pageIndex":1,"pageSize":500,"total":0},"issues":[]}`, []string{"sonarqube"}, 0, false},
+		{"sonarqube", "no hotspot", `{"paging":{"pageIndex":1,"pageSize":500,"total":0},"hotspots":[]}`, []string{"sonarqube-hotspots"}, 0, false},
+		{"sonarqube", "both", `{"paging":{"total":0},"issues":[]}{"paging":{"total":0},"hotspots":[]}`, []string{"sonarqube", "sonarqube-hotspots"}, 0, false},
+		{"sonarqube", "a page is missing", `{"paging":{"pageIndex":1,"pageSize":1,"total":2},"issues":[{"key":"a"}]}`, nil, 0, true},
+		{"sonarqube", "an error answer", `{"errors":[{"msg":"Insufficient privileges"}]}`, nil, 0, true},
+		{"sonarqube", "cut short", `{"paging":{"total":0},"issues":[`, nil, 0, true},
 	}
 	bins := map[string]string{}
 	for _, c := range cases {
@@ -114,7 +121,7 @@ func TestAReportNamesItsScanner(t *testing.T) {
 
 // The name is the family the findings carry: with another, the server would close nothing.
 func TestTheNameIsTheFamilyOfTheFindings(t *testing.T) {
-	for _, parser := range []string{"sarif", "dependencycheck", "kubebench", "gitlab"} {
+	for _, parser := range []string{"sarif", "dependencycheck", "kubebench", "gitlab", "sonarqube"} {
 		bin := build(t, parser)
 		reports, err := filepath.Glob(filepath.Join(parser, "testdata", "*"))
 		if err != nil || len(reports) == 0 {
