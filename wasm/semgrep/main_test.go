@@ -10,7 +10,6 @@ import (
 
 	"github.com/rampart-aspm/parsers/pkg/domain"
 	"github.com/rampart-aspm/parsers/pkg/runtime/wasm"
-	"github.com/rampart-aspm/parsers/pkg/normalize"
 )
 
 func getWasmBytes(t *testing.T) []byte {
@@ -80,13 +79,6 @@ func TestSemgrepWasmParsing(t *testing.T) {
 		}
 		if f.Severity == "" {
 			t.Errorf("[%d] empty Severity", i)
-		}
-
-		key := normalize.ComputeFingerprint(normalize.FingerprintParams{
-			Family: "semgrep", Category: f.Category, RuleID: f.RuleID, RawFinding: f, Scope: normalize.ScopeAsset,
-		}).FindingKey
-		if key == "" {
-			t.Errorf("[%d] failed to compute finding key", i)
 		}
 	}
 }

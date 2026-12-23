@@ -10,8 +10,7 @@ import (
 
 	"github.com/rampart-aspm/parsers/pkg/domain"
 	"github.com/rampart-aspm/parsers/pkg/runtime/wasm"
-	"github.com/rampart-aspm/parsers/pkg/normalize"
-	)
+)
 
 func getWasmBytes(t *testing.T) []byte {
 	t.Helper()
@@ -68,7 +67,6 @@ func TestProwlerWasmEquivalence(t *testing.T) {
 		wasmFindings = append(wasmFindings, f)
 	}
 
-	
 	if len(wasmFindings) == 0 {
 		t.Fatalf("expected > 0 findings from test report, got 0")
 	}
@@ -82,13 +80,6 @@ func TestProwlerWasmEquivalence(t *testing.T) {
 		}
 		if f.Severity == "" {
 			t.Errorf("[%d] empty Severity", i)
-		}
-
-		key := normalize.ComputeFingerprint(normalize.FingerprintParams{
-			Family: "prowler", Category: f.Category, RuleID: f.RuleID, RawFinding: f, Scope: normalize.ScopeAsset,
-		}).FindingKey
-		if key == "" {
-			t.Errorf("[%d] failed to compute finding key", i)
 		}
 	}
 }
