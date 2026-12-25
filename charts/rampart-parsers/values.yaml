@@ -3,9 +3,11 @@
 # includes this chart as `parsers` keeps its values.
 defaultParsers:
   enabled: true
+  actionlint: {enabled: true}
   bandit: {enabled: true}
   checkov: {enabled: true}
   dependencycheck: {enabled: true}
+  eslint: {enabled: true}
   genericjson: {enabled: true}
   gitlab: {enabled: true}
   gitleaks: {enabled: true}

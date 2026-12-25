@@ -52,8 +52,10 @@ Rampart uses out-of-process, sandboxed parsing engines decoupled from the core h
 
 | Parser | Category | Target Format / Tool | Description |
 |---|---|---|---|
+| `actionlint` | `sast`/`secret` | actionlint JSON (`-format '{{json .}}'`) | Script injection, hardcoded credentials and unsafe commands in GitHub Actions workflows; see [Linters](#linters) |
 | `checkov` | `iac` | Checkov JSON (`results.failed_checks`) | Terraform, CloudFormation, Kubernetes, and Dockerfile misconfigurations |
 | `dependencycheck` | `sca` | OWASP Dependency-Check JSON | Vulnerabilities in project dependencies |
+| `eslint` | `sast`/`secret` | ESLint `json` and `json-with-metadata` | Results of security rules and plugins; see [Linters](#linters) |
 | `gitlab` | `sast`/`secret`/`sca` | GitLab Security Reports v15+ | Multi-discipline GitLab CI security scans |
 | `gitleaks` | `secret` | Gitleaks JSON v8+ | Leaked credentials and API tokens (hashed, secrets never stored) |
 | `grype` | `sca`/`container` | Anchore Grype JSON | Vulnerability scanner for container images and filesystems |
@@ -85,6 +87,42 @@ Rampart uses out-of-process, sandboxed parsing engines decoupled from the core h
 - A finding is about the workload. A report names the ReplicaSet or the Pod, whose name changes with every deploy, so the annotation `rampart.aspm.dev/subject` on the object is used in its place when it is there. Rampart's collector writes it. Without it, a new version of a workload gives new findings.
 - Of a policy report, `fail`, `warn` and `error` are findings. `error` says that the policy could not be evaluated, so what it found before is not taken as fixed. The engine is `source`, and without it the label `policy.kubernetes.io/engine`.
 - Of Trivy Operator, `SbomReport` and `ClusterComplianceReport` are not read: the first is an SBOM, the second repeats results of the other reports.
+
+---
+
+## Linters
+
+`actionlint` and `eslint` read only what is about security. Style, types and bugs stay in the pipeline, where they stop the build.
+
+```bash
+actionlint -format '{{json .}}' > actionlint.json || true
+npx eslint . -f json-with-metadata -o eslint.json || true
+```
+
+Both tools end with an error code when they find something, hence `|| true`. An empty file is refused, so a run that crashed is not taken for a clean one.
+
+**actionlint.** Three checks are read:
+
+| Rule | What it is | Severity | CWE |
+|---|---|---|---|
+| `expression/untrusted-input` | An input that anybody can write (`github.event.issue.title`, `github.head_ref`, …) used directly in a script | high | 94 |
+| `credentials` | A registry password written in the workflow | high | 798 |
+| `deprecated-commands/set-env`, `deprecated-commands/add-path` | The commands GitHub turned off for [GHSA-mfwh-5m23-j46w](https://github.com/advisories/GHSA-mfwh-5m23-j46w) | low | 77 |
+
+**ESLint.** The rules are listed in [wasm/eslint/rules.go](wasm/eslint/rules.go):
+
+- every rule of `eslint-plugin-security`, `no-unsanitized`, `no-secrets`, `@microsoft/sdl`, `security-node` and `xss`;
+- the rules of `sonarjs` that SonarSource classifies as vulnerabilities;
+- `no-eval`, `no-implied-eval`, `no-new-func`, `no-script-url`;
+- the rules of the React, Vue, Svelte, Solid and `regexp` plugins about raw HTML, `javascript:` URLs, `target="_blank"`, `iframe` sandboxes and slow regular expressions.
+
+A plugin is recognised by the name it has in the ESLint configuration, so keep its usual one. ESLint without any of these rules gives no findings here. For another rule, write SARIF: the `sarif` parser reads every result.
+
+- The severity is the level in your configuration: `error` is high, `warn` is medium. A secret is always high.
+- Prefer `json-with-metadata`. ESLint writes absolute paths, and that format also says the working directory, so the path in the repository is known everywhere. With `json` it is known only on the runners that GitHub hosts.
+- What a comment turns off (`eslint-disable`) is not read.
+
+**Both.** A file that could not be parsed was not checked. It is reported as an error of the run, and the run closes nothing. The value of a secret is hashed by the server and not stored. The findings of these parsers are not those of the same tool in SARIF, so use one format for a repository.
 
 ---
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.5.0]
+
+- feat: `actionlint` reads the security checks of actionlint: script injection, hardcoded credentials and unsafe commands in GitHub Actions workflows.
+- feat: `eslint` reads the results of ESLint's security rules and plugins, from the formats `json` and `json-with-metadata`.
+
 ## [0.4.0]
 
 - feat: `trivyoperator` reads the reports Trivy Operator keeps in a cluster: vulnerabilities, exposed secrets, and the checks of configuration, RBAC and infrastructure.

@@ -3,6 +3,7 @@
 package parseutil
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +20,19 @@ const MaxDepth = 200
 
 // ErrTooDeep is returned for a document that nests deeper than MaxDepth.
 var ErrTooDeep = errors.New("the report nests too deeply")
+
+// FirstByte says how the document starts, white space aside, and leaves it to be read.
+func FirstByte(br *bufio.Reader) (byte, error) {
+	for {
+		b, err := br.ReadByte()
+		if err != nil {
+			return 0, err
+		}
+		if b != ' ' && b != '\t' && b != '\r' && b != '\n' {
+			return b, br.UnreadByte()
+		}
+	}
+}
 
 // Expect reads the next token and requires it to be the delimiter d.
 func Expect(dec *json.Decoder, d json.Delim) error {

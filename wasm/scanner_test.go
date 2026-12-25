@@ -105,6 +105,14 @@ func TestAReportNamesItsScanner(t *testing.T) {
 		{"policyreport", "all pass", `{"kind":"PolicyReport","results":[{"source":"kyverno","policy":"p","result":"pass"}]}`, []string{"kyverno"}, 0, false},
 		{"policyreport", "nobody is named", `{"kind":"PolicyReport","results":[]}`, nil, 0, false},
 
+		{"actionlint", "clean", "[]\n", []string{"actionlint"}, 0, false},
+		{"actionlint", "only other errors", `[{"message":"m","filepath":"a.yml","line":1,"kind":"glob"}]`, []string{"actionlint"}, 0, false},
+		{"actionlint", "a file that was not checked", `[{"message":"could not parse as YAML: x","filepath":"a.yml","line":1,"kind":"syntax-check"}]`, nil, 0, true},
+		{"actionlint", "empty", "", nil, 0, true},
+		{"eslint", "clean", `[{"filePath":"/a.js","messages":[]}]`, []string{"eslint"}, 0, false},
+		{"eslint", "no file", `[]`, nil, 0, true},
+		{"eslint", "a file that was not checked", `[{"filePath":"/a.js","messages":[{"ruleId":null,"fatal":true,"severity":2,"message":"m","line":1}]}]`, nil, 0, true},
+
 		{"sonarqube", "cut short", `{"paging":{"total":0},"issues":[`, nil, 0, true},
 	}
 	bins := map[string]string{}

@@ -96,7 +96,7 @@ type query struct {
 func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext) iter.Seq2[domain.RawFinding, error] {
 	return func(yield func(domain.RawFinding, error) bool) {
 		br := bufio.NewReader(r)
-		first, err := firstByte(br)
+		first, err := parseutil.FirstByte(br)
 		if err != nil {
 			yield(domain.RawFinding{}, errors.New("sonarqube: the file is empty"))
 			return
@@ -143,18 +143,6 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 		}
 		if err != nil && !errors.Is(err, errStop) {
 			yield(domain.RawFinding{}, fmt.Errorf("sonarqube: %w", err))
-		}
-	}
-}
-
-func firstByte(br *bufio.Reader) (byte, error) {
-	for {
-		b, err := br.ReadByte()
-		if err != nil {
-			return 0, err
-		}
-		if b != ' ' && b != '\t' && b != '\r' && b != '\n' {
-			return b, br.UnreadByte()
 		}
 	}
 }

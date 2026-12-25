@@ -1,0 +1,207 @@
+[
+ {
+  "filePath": "/srv/ci/shop/eslint.config.mjs",
+  "messages": [],
+  "suppressedMessages": [],
+  "errorCount": 0,
+  "fatalErrorCount": 0,
+  "warningCount": 0,
+  "fixableErrorCount": 0,
+  "fixableWarningCount": 0,
+  "usedDeprecatedRules": []
+ },
+ {
+  "filePath": "/srv/ci/shop/src/bad.js",
+  "messages": [
+   {
+    "ruleId": "security/detect-eval-with-expression",
+    "severity": 1,
+    "message": "eval with argument of type Identifier",
+    "line": 4,
+    "column": 3,
+    "endLine": 4,
+    "endColumn": 14
+   },
+   {
+    "ruleId": "no-eval",
+    "severity": 2,
+    "message": "`eval` can be harmful.",
+    "line": 4,
+    "column": 3,
+    "messageId": "unexpected",
+    "endLine": 4,
+    "endColumn": 7
+   },
+   {
+    "ruleId": "no-new-func",
+    "severity": 2,
+    "message": "The Function constructor is eval.",
+    "line": 6,
+    "column": 3,
+    "messageId": "noFunctionConstructor",
+    "endLine": 6,
+    "endColumn": 22
+   },
+   {
+    "ruleId": "security/detect-child-process",
+    "severity": 1,
+    "message": "Found child_process.exec() with non Literal first argument",
+    "line": 7,
+    "column": 3,
+    "endLine": 7,
+    "endColumn": 25
+   },
+   {
+    "ruleId": "security/detect-non-literal-fs-filename",
+    "severity": 1,
+    "message": "Found readFileSync from package \"fs\" with non literal argument at index 0",
+    "line": 8,
+    "column": 3,
+    "endLine": 8,
+    "endColumn": 25
+   },
+   {
+    "ruleId": "no-unsanitized/property",
+    "severity": 2,
+    "message": "Unsafe assignment to innerHTML (Variable 'input' declared as function parameter, which is considered unsafe. 'FunctionDeclaration' at 3:7)",
+    "line": 9,
+    "column": 3,
+    "endLine": 9,
+    "endColumn": 23
+   },
+   {
+    "ruleId": "no-unused-vars",
+    "severity": 1,
+    "message": "'unused' is assigned a value but never used.",
+    "line": 10,
+    "column": 9,
+    "messageId": "unusedVar",
+    "endLine": 10,
+    "endColumn": 15,
+    "suggestions": [
+     {
+      "messageId": "removeVar",
+      "data": {
+       "varName": "unused"
+      },
+      "fix": {
+       "range": [
+        253,
+        270
+       ],
+       "text": ""
+      },
+      "desc": "Remove unused variable 'unused'."
+     }
+    ]
+   },
+   {
+    "ruleId": "security/detect-unsafe-regex",
+    "severity": 1,
+    "message": "Unsafe Regular Expression",
+    "line": 11,
+    "column": 7,
+    "endLine": 11,
+    "endColumn": 15
+   },
+   {
+    "ruleId": "security/detect-non-literal-regexp",
+    "severity": 1,
+    "message": "Found non-literal argument to RegExp Constructor",
+    "line": 11,
+    "column": 36,
+    "endLine": 11,
+    "endColumn": 53
+   },
+   {
+    "ruleId": "no-secrets/no-secrets",
+    "severity": 2,
+    "message": "Found a string with entropy 6.02 : \"ZWVTjPQSdhwRgl204Hc51YCsritMIzn8B=/p9UyeX7xu6KkAGqfm3FJ+oObLDNEva\"",
+    "line": 12,
+    "column": 10,
+    "messageId": "HIGH_ENTROPY",
+    "endLine": 12,
+    "endColumn": 77
+   }
+  ],
+  "suppressedMessages": [],
+  "errorCount": 4,
+  "fatalErrorCount": 0,
+  "warningCount": 6,
+  "fixableErrorCount": 0,
+  "fixableWarningCount": 0,
+  "source": "const cp = require(\"child_process\");\nconst fs = require(\"fs\");\nexport function run(input, el) {\n  eval(input);\n  setTimeout(\"go(\" + input + \")\", 10);\n  new Function(input)();\n  cp.exec(\"ls \" + input);\n  fs.readFileSync(input);\n  el.innerHTML = input;\n  const unused = 1;\n  if (/(a+)+$/.test(input)) return new RegExp(input);\n  return \"ZWVTjPQSdhwRgl204Hc51YCsritMIzn8B=/p9UyeX7xu6KkAGqfm3FJ+oObLDNEva\";\n}\n",
+  "usedDeprecatedRules": []
+ },
+ {
+  "filePath": "/srv/ci/shop/src/broken.js",
+  "messages": [
+   {
+    "ruleId": null,
+    "fatal": true,
+    "severity": 2,
+    "message": "Parsing error: Unexpected token =",
+    "line": 1,
+    "column": 14
+   }
+  ],
+  "suppressedMessages": [],
+  "errorCount": 1,
+  "fatalErrorCount": 1,
+  "warningCount": 0,
+  "fixableErrorCount": 0,
+  "fixableWarningCount": 0,
+  "source": "export const = ;\n",
+  "usedDeprecatedRules": []
+ },
+ {
+  "filePath": "/srv/ci/shop/src/clean.js",
+  "messages": [],
+  "suppressedMessages": [],
+  "errorCount": 0,
+  "fatalErrorCount": 0,
+  "warningCount": 0,
+  "fixableErrorCount": 0,
+  "fixableWarningCount": 0,
+  "usedDeprecatedRules": []
+ },
+ {
+  "filePath": "/srv/ci/shop/src/suppressed.js",
+  "messages": [
+   {
+    "ruleId": "security/detect-eval-with-expression",
+    "severity": 1,
+    "message": "eval with argument of type Identifier",
+    "line": 2,
+    "column": 25,
+    "endLine": 2,
+    "endColumn": 32
+   }
+  ],
+  "suppressedMessages": [
+   {
+    "ruleId": "no-eval",
+    "severity": 2,
+    "message": "`eval` can be harmful.",
+    "line": 2,
+    "column": 25,
+    "messageId": "unexpected",
+    "endLine": 2,
+    "endColumn": 29,
+    "suppressions": [
+     {
+      "kind": "directive",
+      "justification": ""
+     }
+    ]
+   }
+  ],
+  "errorCount": 0,
+  "fatalErrorCount": 0,
+  "warningCount": 1,
+  "fixableErrorCount": 0,
+  "fixableWarningCount": 0,
+  "source": "// eslint-disable-next-line no-eval\nexport const f = (x) => eval(x);\n",
+  "usedDeprecatedRules": []
+ }
+]
