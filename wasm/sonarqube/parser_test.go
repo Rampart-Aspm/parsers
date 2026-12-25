@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -126,6 +127,7 @@ func TestAMissingPageIsReported(t *testing.T) {
 		"one search of two":         {pages + first, nil, "3 of 6"},
 		"no total":                  {`{"issues":[]}`, nil, "how many"},
 		"more than SonarQube gives": {`{"paging":{"pageIndex":1,"total":10001},"issues":[]}`, nil, "10000"},
+		"a page twice, one missing": {numbered(1, 3, 0, 1) + numbered(2, 3, 1), nil, "2 of 3"},
 	} {
 		o := parse(c.report)
 		if o.err != nil || len(o.errors) != 1 || !strings.Contains(o.errors[0].Message, c.says) || !reflect.DeepEqual(o.named, c.named) {
@@ -145,6 +147,75 @@ func TestAMissingPageIsReported(t *testing.T) {
 	}
 }
 
+// numbered is a page of vulnerabilities with these numbers as keys.
+func numbered(index, total int, numbers ...int) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, `{"paging":{"pageIndex":%d,"pageSize":500,"total":%d},"issues":[`, index, total)
+	for i, n := range numbers {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		fmt.Fprintf(&b, `{"key":"n%d","rule":"java:S1","component":"p:a.java","project":"p","line":%d,"message":"m","type":"VULNERABILITY","severity":"MAJOR"}`, n, n+1)
+	}
+	return b.String() + "]}"
+}
+
+// SonarQube Cloud says 10000 when a project has 21000 issues, and gives 10000. That is not everything: the rest must not be
+// taken for fixed.
+func TestTheLimitOfASearchIsNotTheEnd(t *testing.T) {
+	pages := func(total int) string {
+		var b strings.Builder
+		for from := 0; from < total; from += 500 {
+			var numbers []int
+			for n := from; n < min(from+500, total); n++ {
+				numbers = append(numbers, n)
+			}
+			b.WriteString(numbered(from/500+1, total, numbers...))
+		}
+		return b.String()
+	}
+	o := parse(pages(10000))
+	if o.err != nil || len(o.findings) != 10000 || len(o.named) != 0 || len(o.errors) != 1 || !strings.Contains(o.errors[0].Message, "impactSoftwareQualities=SECURITY") {
+		t.Errorf("10000: err %v, %d findings, record errors %v, named %v", o.err, len(o.findings), o.errors, o.named)
+	}
+	o = parse(pages(9999))
+	if o.err != nil || len(o.findings) != 9999 || len(o.named) != 1 || len(o.errors) != 0 {
+		t.Errorf("9999: err %v, %d findings, record errors %v, named %v", o.err, len(o.findings), o.errors, o.named)
+	}
+}
+
+// The two searches for security overlap: one by the impact, one by the type.
+func TestAnIssueOfTwoSearchesIsOneFinding(t *testing.T) {
+	o := parse(numbered(1, 3, 0, 1, 2) + numbered(1, 2, 2, 3))
+	var keys []string
+	for _, f := range o.findings {
+		keys = append(keys, f.ToolRecordID)
+	}
+	if o.err != nil || !reflect.DeepEqual(keys, []string{"n0", "n1", "n2", "n3"}) || len(o.errors) != 0 || !reflect.DeepEqual(o.named, []string{"sonarqube"}) {
+		t.Errorf("keys %v, record errors %v, named %v, err %v", keys, o.errors, o.named, o.err)
+	}
+	// Issues without a key cannot be told apart, so each one stays.
+	bare := strings.ReplaceAll(strings.ReplaceAll(numbered(1, 2, 0, 1), `"key":"n0",`, ""), `"key":"n1",`, "")
+	if o := parse(bare); len(o.findings) != 2 || len(o.errors) != 0 {
+		t.Errorf("without keys: %d findings, record errors %v", len(o.findings), o.errors)
+	}
+	// The same key in issues and in hotspots is two things.
+	if o := parse(issue(`"type":"VULNERABILITY","severity":"MAJOR"`) + hotspot(`"status":"TO_REVIEW","vulnerabilityProbability":"HIGH"`)); len(o.findings) != 2 || len(o.named) != 2 {
+		t.Errorf("an issue and a hotspot: %+v", o)
+	}
+}
+
+func TestCategoryOfARule(t *testing.T) {
+	for rule, want := range map[string]domain.FindingCategory{
+		"java:S1": domain.CategorySAST, "pythonsecurity:S1": domain.CategorySAST, "githubactions:S1": domain.CategorySAST, "S1": domain.CategorySAST,
+		"secrets:S1": domain.CategorySecret, "docker:S1": domain.CategoryIaC, "dockercompose:S1": domain.CategoryIaC, "terraform:S1": domain.CategoryIaC,
+	} {
+		if got := category(rule); got != want {
+			t.Errorf("%s: %s, want %s", rule, got, want)
+		}
+	}
+}
+
 func TestSeverityOfAnIssue(t *testing.T) {
 	impact := func(s string) string { return `"impacts":[{"softwareQuality":"SECURITY","severity":"` + s + `"}]` }
 	for fields, want := range map[string]domain.Severity{
@@ -152,6 +223,8 @@ func TestSeverityOfAnIssue(t *testing.T) {
 		impact("LOW"): domain.SeverityLow, impact("INFO"): domain.SeverityInfo, impact("NEW"): domain.SeverityMedium,
 		// The impact on security counts, not that of another quality nor the old word.
 		`"severity":"INFO","type":"BUG","impacts":[{"softwareQuality":"RELIABILITY","severity":"LOW"},{"softwareQuality":"SECURITY","severity":"HIGH"}]`: domain.SeverityHigh,
+		// A vulnerability whose impacts are on other qualities.
+		`"type":"VULNERABILITY","severity":"MINOR","impacts":[{"softwareQuality":"RELIABILITY","severity":"HIGH"}]`: domain.SeverityLow,
 		// A server without impacts.
 		`"type":"VULNERABILITY","severity":"BLOCKER"`: domain.SeverityCritical, `"type":"VULNERABILITY","severity":"CRITICAL"`: domain.SeverityHigh,
 		`"type":"VULNERABILITY","severity":"MAJOR"`: domain.SeverityMedium, `"type":"VULNERABILITY","severity":"MINOR"`: domain.SeverityLow,

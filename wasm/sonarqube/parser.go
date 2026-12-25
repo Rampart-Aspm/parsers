@@ -26,6 +26,10 @@ const (
 	familyHotspots = "sonarqube-hotspots"
 )
 
+// maxResults is where one search ends. SonarQube Cloud also stops counting there: it says that the total is 10000 when it
+// is more, so an answer with this total may lack results.
+const maxResults = 10000
+
 // Parser reads pages of SonarQube's Web API.
 type Parser struct{}
 
@@ -88,8 +92,21 @@ type page struct {
 // query is a question to the API whose answer comes in pages.
 type query struct {
 	family      string
-	total, seen int
+	total, seen int // seen counts a result once, however many pages hold it
 	hasTotal    bool
+	keys        map[string]bool
+}
+
+// add counts the results of a page.
+func (q *query) add(pg page) {
+	q.seen += pg.count - len(pg.records) // those that could not be read
+	for _, rec := range pg.records {
+		if rec.Key == "" || !q.keys[rec.Key] {
+			q.keys[rec.Key] = true
+			q.seen++
+		}
+	}
+	q.total, q.hasTotal = max(q.total, pg.total), q.hasTotal || pg.hasTotal
 }
 
 // Parse streams the security findings of the pages.
@@ -103,6 +120,7 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 		}
 		dec := json.NewDecoder(br)
 		var queries []*query
+		given := map[string]bool{} // two searches of one upload may both find an issue
 		one := func() error {
 			pg, err := readPage(dec, pc)
 			if err != nil {
@@ -115,17 +133,19 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 				return errors.New("a page has neither issues nor hotspots: it is not an answer of api/issues/search or api/hotspots/search")
 			}
 			if len(queries) == 0 || pg.index <= 1 || queries[len(queries)-1].family != pg.family {
-				queries = append(queries, &query{family: pg.family})
+				queries = append(queries, &query{family: pg.family, keys: map[string]bool{}})
 			}
-			q := queries[len(queries)-1]
-			q.seen += pg.count
-			q.total, q.hasTotal = max(q.total, pg.total), q.hasTotal || pg.hasTotal
+			queries[len(queries)-1].add(pg)
 			for _, rec := range pg.records {
 				if ctx.Err() != nil {
 					return ctx.Err()
 				}
 				f, ok := mapRecord(rec, pg)
-				if ok && !yield(f, nil) {
+				if !ok || rec.Key != "" && given[pg.family+rec.Key] {
+					continue
+				}
+				given[pg.family+rec.Key] = true
+				if !yield(f, nil) {
 					return errStop
 				}
 			}
@@ -152,13 +172,16 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 func complete(queries []*query, pc domain.ParseContext) error {
 	partial, named := map[string]bool{}, map[string]bool{}
 	for _, q := range queries {
-		if q.hasTotal && q.seen >= q.total {
+		if q.hasTotal && q.seen >= q.total && q.total < maxResults {
 			continue
 		}
 		partial[q.family] = true
 		re := domain.RecordError{Where: "paging of " + q.family, Message: "the page does not say how many results there are, so it is not known whether some are missing"}
-		if q.hasTotal {
-			re.Message = fmt.Sprintf("the file holds %d of %d results: download every page (SonarQube gives at most 10000 for one search, so narrow it when there are more)", q.seen, q.total)
+		switch {
+		case q.hasTotal && q.total >= maxResults:
+			re.Message = fmt.Sprintf("the search found %d results or more, and SonarQube gives only the first %d: narrow it to security, with impactSoftwareQualities=SECURITY and with types=VULNERABILITY", q.total, maxResults)
+		case q.hasTotal:
+			re.Message = fmt.Sprintf("the file holds %d of %d results: download every page", q.seen, q.total)
 		}
 		if pc.RecordError == nil {
 			return &re
@@ -301,7 +324,8 @@ func isOpen(rec record) bool {
 	return rec.Resolution == "" && rec.Status != "RESOLVED" && rec.Status != "CLOSED"
 }
 
-// issueSeverity reads the severity of the impact on security. A server without impacts has the type instead, whose scale
+// issueSeverity reads the severity of the impact on security. Without one the type VULNERABILITY counts: a server before
+// 10.2 has no impacts, and a newer one can have a vulnerability whose impact is on another quality. The scale of the type
 // is one word off: its CRITICAL is the HIGH of an impact, and its MAJOR the MEDIUM.
 func issueSeverity(rec record) (word string, sev domain.Severity, security bool) {
 	for _, i := range rec.Impacts {
@@ -346,7 +370,7 @@ func category(rule string) domain.FindingCategory {
 	switch repo {
 	case "secrets":
 		return domain.CategorySecret
-	case "docker", "terraform", "kubernetes", "cloudformation", "azureresourcemanager", "ansible":
+	case "docker", "dockercompose", "terraform", "kubernetes", "cloudformation", "azureresourcemanager", "ansible":
 		return domain.CategoryIaC
 	}
 	return domain.CategorySAST

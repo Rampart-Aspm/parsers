@@ -131,19 +131,23 @@ A plugin is recognised by the name it has in the ESLint configuration, so keep i
 SonarQube has no report file, so CI downloads the answer of its Web API and uploads it. Put every page in one file, one after the other:
 
 ```bash
-for page in $(seq 1 20); do
-  curl -sf -H "Authorization: Bearer $SONAR_TOKEN" \
-    "$SONAR_URL/api/issues/search?components=$PROJECT&resolved=false&additionalFields=rules&ps=500&p=$page" > page.json
-  cat page.json >> sonarqube.json
-  [ "$(jq '.paging.pageIndex * .paging.pageSize >= .paging.total' page.json)" = true ] && break
+: > sonarqube.json
+for only in impactSoftwareQualities=SECURITY types=VULNERABILITY; do
+  for page in $(seq 1 20); do
+    curl -sSf -H "Authorization: Bearer $SONAR_TOKEN" -o page.json \
+      "$SONAR_URL/api/issues/search?components=$PROJECT&resolved=false&$only&additionalFields=rules&ps=500&p=$page" || exit 1
+    cat page.json >> sonarqube.json
+    [ "$(jq '.paging.pageIndex * .paging.pageSize >= .paging.total' page.json)" = true ] && break
+  done
 done
 ```
 
 - On SonarQube Cloud the parameter is `componentKeys` in place of `components`.
-- Security hotspots are another call, `api/hotspots/search?project=$PROJECT&status=TO_REVIEW&ps=500` (`projectKey` on SonarQube Cloud). Its pages can go in the same file or in their own.
-- Only issues with an impact on security are read, or those of the type `VULNERABILITY` on a server without impacts. Bugs and code smells are not. Neither is what someone accepted, marked as a false positive or reviewed in SonarQube.
-- The severity is that of the impact on security. A hotspot is one step under its probability, because it is code to review and not yet a vulnerability.
-- When a page is missing, the run ends with an error that says so, and no finding is closed. SonarQube gives at most 10,000 results for one search.
+- The two searches are the two ways SonarQube marks security: by impact, and by type. They overlap, and an issue that both find is one finding. A server before 10.2 has no impacts: leave the first search out.
+- Keep the searches narrow. SonarQube gives at most 10,000 results for one search, and SonarQube Cloud also says that the total is 10,000 when it is more. A file that reaches the limit ends the run with an error, and no finding is closed. The same happens when a page is missing.
+- Security hotspots are another call, `api/hotspots/search?project=$PROJECT&status=TO_REVIEW&ps=500` (`projectKey` on SonarQube Cloud). Its pages can go in the same file or in their own. SonarQube Cloud now gives former hotspots as issues, with the tag `former-hotspot`, so the call may be empty there.
+- Bugs and code smells are not read. Neither is what someone accepted, marked as a false positive or reviewed in SonarQube.
+- The severity is that of the impact on security, or that of the type when no impact is on security. A hotspot is one step under its probability, because it is code to review and not yet a vulnerability.
 - SonarQube does not send CWE numbers in these answers, so the findings have none.
 
 ---
