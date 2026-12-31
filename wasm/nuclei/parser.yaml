@@ -1,0 +1,30 @@
+apiVersion: rampart.aspm.dev/v1alpha1
+kind: ClusterParser
+metadata:
+  name: nuclei
+spec:
+  category: dast
+  runtime: wasm
+  description: ProjectDiscovery Nuclei vulnerability scanner JSONL
+  detect:
+    filenames:
+    - '*nuclei*'
+    filenameWeight: 15
+    rules:
+    - anyOf:
+      - '"template-id"'
+      - '"template_id"'
+      weight: 45
+    - anyOf:
+      - '"matched-at"'
+      - '"matched_at"'
+      weight: 35
+    - anyOf:
+      - '"extracted-results"'
+      - '"curl-command"'
+      weight: 15
+  source:
+    oci: ghcr.io/rampart-aspm/parsers/nuclei:v1
+  limits:
+    maxMemoryMB: 256
+    timeoutSeconds: 60

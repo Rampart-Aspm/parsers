@@ -7,9 +7,9 @@ on:
   push:
     branches: [main]
     tags: ["chart-v*.*.*"]
-    paths: ["charts/**", "wasm/*/parser.yaml", "lua/*/parser.yaml", "scripts/*chart*", ".github/workflows/chart.yml"]
+    paths: ["charts/**", "wasm/*/parser.yaml", "scripts/*chart*", ".github/workflows/chart.yml"]
   pull_request:
-    paths: ["charts/**", "wasm/*/parser.yaml", "lua/*/parser.yaml", "scripts/*chart*", ".github/workflows/chart.yml"]
+    paths: ["charts/**", "wasm/*/parser.yaml", "scripts/*chart*", ".github/workflows/chart.yml"]
 
 permissions:
   contents: read

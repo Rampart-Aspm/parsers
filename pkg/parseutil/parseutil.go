@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"strconv"
 	"strings"
@@ -20,6 +21,16 @@ const MaxDepth = 200
 
 // ErrTooDeep is returned for a document that nests deeper than MaxDepth.
 var ErrTooDeep = errors.New("the report nests too deeply")
+
+// ScannerLine writes what pc.Scanner is told as the line that the server reads. The name comes first: that is how the server knows the line.
+func ScannerLine(enc *json.Encoder) func(family, version string) {
+	return func(family, version string) {
+		_ = enc.Encode(struct {
+			Scanner string `json:"__scanner"`
+			Version string `json:"version,omitempty"`
+		}{family, version})
+	}
+}
 
 // FirstByte says how the document starts, white space aside, and leaves it to be read.
 func FirstByte(br *bufio.Reader) (byte, error) {
@@ -123,12 +134,7 @@ func Element(dec *json.Decoder, v any) (json.RawMessage, error) {
 	if err := dec.Decode(&raw); err != nil {
 		return nil, err
 	}
-	if err := json.Unmarshal(raw, v); err != nil {
-		// The decoder is past this element, so the walk can go on. The message names the field and the type, never
-		// the value: a report can hold secrets.
-		return raw, &domain.RecordError{Message: "the record does not have the shape this tool writes (" + err.Error() + ")"}
-	}
-	return raw, nil
+	return raw, Shape(raw, v) // the decoder is past this element, so the walk can go on
 }
 
 // ArrayWith is Array for an array of records: an element that cannot be read (Element says so with a
@@ -150,6 +156,79 @@ func ArrayWith(dec *json.Decoder, pc domain.ParseContext, label string, each fun
 		}
 		return err
 	})
+}
+
+// OneOrMany walks a report that is one object, or a list of them. each reads the object at the decoder's position. After it nothing may
+// follow: a report that is cut short, or two written into one file, is an error and never a clean report.
+func OneOrMany(r io.Reader, pc domain.ParseContext, each func(dec *json.Decoder) error) error {
+	br := bufio.NewReader(r)
+	first, err := FirstByte(br)
+	if err != nil {
+		if errors.Is(err, io.EOF) {
+			return ErrEmpty
+		}
+		return err
+	}
+	dec := json.NewDecoder(br)
+	if first == '[' {
+		err = ArrayWith(dec, pc, "report", func() error { return each(dec) })
+	} else {
+		err = each(dec)
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return errors.New("something follows the report")
+	}
+	return nil
+}
+
+// Records walks a report that is a list of records, or one record after the other as in JSON lines. A record for which each gives a
+// *domain.RecordError is told and passed over, as in ArrayWith. ErrEmpty says that there was nothing at all.
+func Records(r io.Reader, pc domain.ParseContext, each func(json.RawMessage) error) error {
+	br := bufio.NewReader(r)
+	first, err := FirstByte(br)
+	if errors.Is(err, io.EOF) {
+		return ErrEmpty
+	}
+	if err != nil {
+		return err
+	}
+	dec := json.NewDecoder(br)
+	next := func() error {
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); err != nil {
+			return err
+		}
+		return each(raw)
+	}
+	if first == '[' {
+		return ArrayWith(dec, pc, "record", next)
+	}
+	for n := 1; ; n++ {
+		err := next()
+		var re *domain.RecordError
+		switch {
+		case errors.Is(err, io.EOF):
+			return nil
+		case errors.As(err, &re) && pc.RecordError != nil:
+			pc.RecordError(domain.RecordError{Where: fmt.Sprintf("record %d", n), Message: re.Message})
+		case err != nil:
+			return err
+		}
+	}
+}
+
+// ErrEmpty is given for a report with nothing in it.
+var ErrEmpty = errors.New("the report is empty")
+
+// Shape reads a record into v. The message names the field and the type, never the value: a report can hold secrets.
+func Shape(raw json.RawMessage, v any) error {
+	if err := json.Unmarshal(raw, v); err != nil {
+		return &domain.RecordError{Message: "the record does not have the shape this tool writes (" + err.Error() + ")"}
+	}
+	return nil
 }
 
 // SeverityFromScore maps a CVSS base score to a severity (docs/05 section 3).

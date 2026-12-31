@@ -105,8 +105,8 @@ jobs:
         run: |
           go test -v ./${{ matrix.parser.path }}/...
 
-  test-lua-and-pkgs:
-    name: Test Lua & Core Packages
+  test-shared:
+    name: Test what the parsers share
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
@@ -117,13 +117,13 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Run Lua & Core Unit Tests
+      - name: Run the tests
         run: |
-          go test -v ./wasm ./lua/... ./pkg/...
+          go test -v ./wasm ./pkg/...
 
   publish-oci:
     name: Publish OCI (${{ matrix.parser.name }})
-    needs: [discover, test, test-lua-and-pkgs]
+    needs: [discover, test, test-shared]
     if: needs.discover.outputs.has_parsers == 'true' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     strategy:

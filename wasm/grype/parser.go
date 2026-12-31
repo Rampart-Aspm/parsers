@@ -84,8 +84,17 @@ type match struct {
 func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext) iter.Seq2[domain.RawFinding, error] {
 	return func(yield func(domain.RawFinding, error) bool) {
 		dec := json.NewDecoder(r)
+		scanned := false
+		var by struct {
+			Version string `json:"version"`
+		}
 		err := parseutil.Object(dec, func(key string) error {
-			if key != "matches" {
+			switch key {
+			case "descriptor": // it stands after the matches
+				return dec.Decode(&by)
+			case "matches":
+				scanned = true
+			default:
 				return parseutil.Skip(dec)
 			}
 			return parseutil.ArrayWith(dec, pc, "matches", func() error {
@@ -105,6 +114,9 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 		})
 		if err != nil && !errors.Is(err, errStop) {
 			yield(domain.RawFinding{}, fmt.Errorf("grype: %w", err))
+		}
+		if err == nil && scanned && pc.Scanner != nil {
+			pc.Scanner("grype", by.Version)
 		}
 	}
 }

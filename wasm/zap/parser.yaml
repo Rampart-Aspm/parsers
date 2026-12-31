@@ -1,0 +1,30 @@
+apiVersion: rampart.aspm.dev/v1alpha1
+kind: ClusterParser
+metadata:
+  name: zap
+spec:
+  category: dast
+  runtime: wasm
+  description: OWASP ZAP DAST alert report
+  detect:
+    filenames:
+    - '*zap*'
+    filenameWeight: 15
+    rules:
+    - allOf:
+      - '"@programName"'
+      - '"ZAP"'
+      weight: 50
+    - allOf:
+      - '"site"'
+      - '"alerts"'
+      weight: 35
+    - allOf:
+      - '"riskcode"'
+      - '"pluginid"'
+      weight: 20
+  source:
+    oci: ghcr.io/rampart-aspm/parsers/zap:v1
+  limits:
+    maxMemoryMB: 512
+    timeoutSeconds: 60

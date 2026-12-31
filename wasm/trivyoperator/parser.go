@@ -114,12 +114,13 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 			return nil
 		}
 		read, unreadable := 0, false
+		versions := map[string]bool{}
 		if told := pc.RecordError; told != nil {
 			pc.RecordError = func(re domain.RecordError) { unreadable = true; told(re) }
 		}
 		whole, err := kube.Objects(r, pc, func(raw json.RawMessage) error {
 			read++
-			return walk(raw, pc, emit)
+			return walk(raw, pc, func(version string) { versions[version] = true }, emit)
 		})
 		if errors.Is(err, errStop) {
 			return
@@ -130,12 +131,17 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 		}
 		// An empty list says nothing about anybody. A record that could not be read may be one that is still found.
 		if whole && read > 0 && !unreadable && pc.Scanner != nil {
-			pc.Scanner(family)
+			version := ""
+			if len(versions) == 1 { // reports of two versions stand side by side while the operator is updated
+				for version = range versions {
+				}
+			}
+			pc.Scanner(family, version)
 		}
 	}
 }
 
-func walk(raw json.RawMessage, pc domain.ParseContext, emit func(domain.RawFinding) error) error {
+func walk(raw json.RawMessage, pc domain.ParseContext, version func(string), emit func(domain.RawFinding) error) error {
 	var o object
 	if err := kube.Read(raw, &o, "the object"); err != nil {
 		return err
@@ -156,6 +162,7 @@ func walk(raw json.RawMessage, pc domain.ParseContext, emit func(domain.RawFindi
 	if o.Report == nil {
 		return &domain.RecordError{Where: o.Where(), Message: "it has no report"}
 	}
+	version(o.Report.Scanner.Version)
 	s := scan{o: &o, category: category, container: o.Metadata.Labels[labelContainer], subject: subjectOf(&o), image: imageOf(&o)}
 	records := map[domain.FindingCategory][]json.RawMessage{domain.CategorySCA: o.Report.Vulnerabilities, domain.CategorySecret: o.Report.Secrets}[category]
 	if category == domain.CategoryIaC || category == domain.CategoryCompliance {

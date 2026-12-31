@@ -191,7 +191,7 @@ func complete(queries []*query, pc domain.ParseContext) error {
 	for _, q := range queries {
 		if pc.Scanner != nil && !partial[q.family] && !named[q.family] {
 			named[q.family] = true
-			pc.Scanner(q.family)
+			pc.Scanner(q.family, "")
 		}
 	}
 	return nil

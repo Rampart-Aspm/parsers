@@ -14,11 +14,7 @@ Rampart uses out-of-process, sandboxed parsing engines decoupled from the core h
    - Zero network egress capabilities and strictly bounded memory limits.
    - Packaged and distributed as minimal scratch OCI artifacts on GitHub Packages (`ghcr.io/rampart-aspm/parsers/<name>`).
 
-2. **Lua 5.1 Scripted Parsers:**
-   - Interpreted using an embedded Gopher-Lua runtime.
-   - Ideal for rapid scripting and lightweight transformations without a compilation toolchain.
-
-3. **Streaming JSONL Protocol with Dynamic Evidence:**
+2. **Streaming JSONL Protocol with Dynamic Evidence:**
    - Parsers stream newline-delimited JSON (`domain.RawFinding`) to `stdout`:
      ```json
      {
@@ -39,7 +35,8 @@ Rampart uses out-of-process, sandboxed parsing engines decoupled from the core h
    - Errors, diagnostics, and recovery hints are logged to `stderr`.
    - Two kinds of line are not findings. A parser writes them only when the server asks for them through its environment:
      - `{"__record_error": {"where": "...", "message": "..."}}` with `RAMPART_RECORD_ERRORS=1`: a record that could not be read;
-     - `{"__scanner": "semgrep"}` with `RAMPART_SCANNERS=1`: the family of a tool whose results were read to the end, also when there are none. Without it, a clean report of a tool whose family is not the parser's name closes nothing. Do not write it for a tool that says its scan failed.
+     - `{"__scanner": "semgrep", "version": "1.45.0"}` with `RAMPART_SCANNERS=1`: the family of a tool whose results were read to the end, also when there are none, and its version when the report says it. `__scanner` comes first. Without the line, a clean report of a tool whose family is not the parser's name closes nothing. Do not write it for a tool that says its scan failed.
+   - **A report that is cut short is an error.** Taken for a whole one, it would close every finding that it no longer names. The test `TestAReportThatIsCutShortFails` cuts each report in `testdata/`, so a new parser is held to it as soon as it has one.
 
 > [!NOTE]
 > **SBOM Architecture Separation**: Software Bill of Materials formats (CycloneDX, SPDX) follow a dedicated inventory ingestion pipeline (`ClusterSBOMParser`) rather than finding occurrence parsers. SBOMs construct component dependency trees and package inventories, which Rampart continuously correlates against threat intelligence advisories (NVD, OSV, KEV).
@@ -48,21 +45,23 @@ Rampart uses out-of-process, sandboxed parsing engines decoupled from the core h
 
 ## Parsers Directory
 
-### WASM Modules (`wasm/`)
+### Modules (`wasm/`)
 
 | Parser | Category | Target Format / Tool | Description |
 |---|---|---|---|
 | `actionlint` | `sast`/`secret` | actionlint JSON (`-format '{{json .}}'`) | Script injection, hardcoded credentials and unsafe commands in GitHub Actions workflows; see [Linters](#linters) |
+| `bandit` | `sast` | Bandit JSON | Security linter for Python |
 | `checkov` | `iac` | Checkov JSON (`results.failed_checks`) | Terraform, CloudFormation, Kubernetes, and Dockerfile misconfigurations |
 | `dependencycheck` | `sca` | OWASP Dependency-Check JSON | Vulnerabilities in project dependencies |
 | `eslint` | `sast`/`secret` | ESLint `json` and `json-with-metadata` | Results of security rules and plugins; see [Linters](#linters) |
+| `genericjson` | any | Rampart Generic v1, and the generic format of DefectDojo | The format for tools of your own |
 | `gitlab` | `sast`/`secret`/`sca` | GitLab Security Reports v15+ | Multi-discipline GitLab CI security scans |
 | `gitleaks` | `secret` | Gitleaks JSON v8+ | Leaked credentials and API tokens (hashed, secrets never stored) |
 | `grype` | `sca`/`container` | Anchore Grype JSON | Vulnerability scanner for container images and filesystems |
 | `kubebench` | `compliance` | CIS Kubernetes Benchmark JSON | Node and cluster CIS benchmark compliance controls |
-| `openvex` | `vex` | OpenVEX JSON decisions | Machine-readable vulnerability assertions and exploitability statements |
+| `nuclei` | `dast` | Nuclei JSON lines (`-jsonl`) and list (`-json-export`) | Vulnerability scanner with templates. A rule is `template:matcher`, as Nuclei prints it |
 | `policyreport` | `compliance` | `PolicyReport` (wgpolicyk8s.io, reports.x-k8s.io), `Report` (openreports.io) | Results of Kyverno, Falco, Kubewarden and other engines; see [Reports of a cluster](#reports-of-a-cluster) |
-| `prowler` | `cloud` | Prowler AWS / Azure / GCP JSON | Cloud infrastructure posture and compliance audit |
+| `prowler` | `cspm` | Prowler `json-ocsf` (4 and later) and `json` (3) | Checks of a cloud or a Kubernetes cluster that failed. What is on the mute list is left out |
 | `sarif` | `sast`/`iac` | OASIS SARIF v2.1.0 | Industry standard SARIF logs (Semgrep, Trivy, CodeQL, ESLint) |
 | `semgrep` | `sast` | Semgrep JSON v1.x+ | Static analysis findings with line-range code snippets |
 | `snyk` | `sca` | Snyk JSON v1.x+ | Open-source dependency vulnerabilities and remediation advice |
@@ -70,15 +69,16 @@ Rampart uses out-of-process, sandboxed parsing engines decoupled from the core h
 | `trivy` | `sca`/`secret` | Aqua Security Trivy JSON schema v2 | Comprehensive vulnerability, secret, and license scan |
 | `trivyoperator` | `sca`/`secret`/`iac`/`compliance` | Trivy Operator resources (aquasecurity.github.io) | Vulnerabilities, exposed secrets and checks of what runs in a cluster; see [Reports of a cluster](#reports-of-a-cluster) |
 | `trufflehog` | `secret` | Trufflehog v3 JSONL | High-entropy secrets and verified credential detection |
+| `zap` | `dast` | ZAP report "Traditional JSON" | One finding for each address in which an alert was raised |
 
-### Lua Parsers (`lua/`)
+### The version of a tool
 
-| Parser | Category | Target Format / Tool | Description |
-|---|---|---|---|
-| `bandit` | `sast` | PyCQA Bandit JSON | Python security linter and AST analysis |
-| `genericjson` | `sast`/`sca` | Rampart Generic v1 & DefectDojo Generic | Universal finding schema for custom in-house tools |
-| `nuclei` | `dast` | ProjectDiscovery Nuclei JSONL | Fast and customizable vulnerability scanner |
-| `zap` | `dast` | OWASP ZAP Alert JSON / XML | Dynamic web application vulnerability assessments |
+Rampart shows which version of a tool made a report. It is known only where the tool writes it:
+
+| Written | Tools |
+|---|---|
+| yes | SARIF (`version`, or `semanticVersion`), Semgrep, GitLab, Grype, Trivy since 0.69, Checkov, Dependency-Check, Prowler since 4 (`json-ocsf`), Trivy Operator, ZAP, Generic JSON |
+| no | actionlint, Bandit, ESLint, Gitleaks, kube-bench (it writes the version of the benchmark), Nuclei, policy reports, Snyk, SonarQube, TruffleHog |
 
 ### Reports of a cluster
 
@@ -166,7 +166,7 @@ GOOS=wasip1 GOARCH=wasm go build -trimpath -ldflags="-s -w" -o parser.wasm main.
 ### Run Tests
 Every parser includes equivalence unit tests using test payloads under `testdata/`:
 ```bash
-# Run all parser tests (WASM, Lua, and Core utilities)
+# Run all tests
 go test ./...
 
 # Test a specific WASM parser

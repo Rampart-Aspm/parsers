@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/rampart-aspm/parsers/pkg/domain"
+	"github.com/rampart-aspm/parsers/pkg/parseutil"
 )
 
 func main() {
@@ -30,7 +31,7 @@ func main() {
 
 	if os.Getenv("RAMPART_SCANNERS") == "1" {
 		// The host wants to know whose results these are, also when there are none (docs/16 D226).
-		pc.Scanner = func(family string) { _ = enc.Encode(map[string]string{"__scanner": family}) }
+		pc.Scanner = parseutil.ScannerLine(enc)
 	}
 
 	for f, err := range p.Parse(ctx, os.Stdin, pc) {

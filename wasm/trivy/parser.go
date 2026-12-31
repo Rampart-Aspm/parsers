@@ -120,7 +120,12 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 		dec := json.NewDecoder(r)
 		var artifact, artifactType string
 		var meta metadata
+		known := false
+		var by struct {
+			Version string `json:"Version"`
+		}
 		emit := func(rf domain.RawFinding) error {
+			rf.ScannerVersion = by.Version
 			if ctx.Err() != nil || !yield(rf, nil) {
 				return errStop
 			}
@@ -128,6 +133,11 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 		}
 		err := parseutil.Object(dec, func(key string) error {
 			switch key {
+			case "SchemaVersion":
+				known = true
+				return parseutil.Skip(dec)
+			case "Trivy": // written since 0.69, before the results
+				return dec.Decode(&by)
 			case "ArtifactName":
 				return dec.Decode(&artifact)
 			case "ArtifactType":
@@ -143,6 +153,9 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 		})
 		if err != nil && !errors.Is(err, errStop) {
 			yield(domain.RawFinding{}, fmt.Errorf("trivy: %w", err))
+		}
+		if err == nil && known && pc.Scanner != nil { // a report without results is one of an artifact in which nothing can be looked for
+			pc.Scanner("trivy", by.Version)
 		}
 	}
 }

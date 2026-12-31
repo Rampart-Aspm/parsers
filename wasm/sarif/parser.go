@@ -14,6 +14,7 @@ import (
 
 	"github.com/rampart-aspm/parsers/pkg/domain"
 	"github.com/rampart-aspm/parsers/pkg/normalize"
+	"github.com/rampart-aspm/parsers/pkg/parseutil"
 )
 
 // Parser implements the SARIF 2.1.0 streaming token-walk parser (normative D11, D15, 05 §2).
@@ -108,9 +109,10 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 				case "tool":
 					var toolObj struct {
 						Driver struct {
-							Name    string      `json:"name"`
-							Version string      `json:"version"`
-							Rules   []sarifRule `json:"rules"`
+							Name            string      `json:"name"`
+							Version         string      `json:"version"`
+							SemanticVersion string      `json:"semanticVersion"` // Semgrep and CodeQL give only this one
+							Rules           []sarifRule `json:"rules"`
 						} `json:"driver"`
 					}
 					if err := dec.Decode(&toolObj); err != nil {
@@ -119,6 +121,9 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 					}
 					driverName = toolObj.Driver.Name
 					driverVersion = toolObj.Driver.Version
+					if driverVersion == "" {
+						driverVersion = toolObj.Driver.SemanticVersion
+					}
 					for _, r := range toolObj.Driver.Rules {
 						ruleMetadata[r.ID] = r
 					}
@@ -189,8 +194,19 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 				return
 			}
 			if pc.Scanner != nil && scanned && !failed && driverName != "" {
-				pc.Scanner(normalize.CanonicalScannerFamily(driverName))
+				pc.Scanner(normalize.CanonicalScannerFamily(driverName), driverVersion)
 			}
+		}
+		// The end is read too: a file that is cut between two runs is not a whole report.
+		err = parseutil.Expect(dec, ']')
+		for err == nil && dec.More() {
+			err = parseutil.Skip(dec) // a key, or its value
+		}
+		if err == nil {
+			err = parseutil.Expect(dec, '}')
+		}
+		if err != nil {
+			yield(domain.RawFinding{}, fmt.Errorf("sarif: the report is cut short: %w", err))
 		}
 	}
 }
@@ -497,15 +513,22 @@ func extractCWEs(rule sarifRule) []int {
 }
 
 func skipToKey(dec *json.Decoder, targetKey string) error {
-	for {
-		tok, err := dec.Token()
+	if err := parseutil.Expect(dec, '{'); err != nil {
+		return err
+	}
+	for dec.More() {
+		key, err := dec.Token()
 		if err != nil {
 			return err
 		}
-		if key, ok := tok.(string); ok && key == targetKey {
+		if key == targetKey {
 			return nil
 		}
+		if err := parseutil.Skip(dec); err != nil {
+			return err
+		}
 	}
+	return fmt.Errorf("there is no %q", targetKey)
 }
 
 // Minimal SARIF struct definitions for token walk
