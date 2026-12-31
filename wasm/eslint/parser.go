@@ -76,7 +76,7 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 			return
 		}
 		if pc.Scanner != nil && !rd.unread {
-			pc.Scanner(family)
+			pc.Scanner(family, "")
 		}
 	}
 }

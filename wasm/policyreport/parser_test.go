@@ -15,7 +15,7 @@ func read(t testing.TB, report string) (out []domain.RawFinding, scanners string
 	var named []string
 	pc := domain.ParseContext{
 		RecordError: func(e domain.RecordError) { bad = append(bad, e) },
-		Scanner:     func(f string) { named = append(named, f) },
+		Scanner:     func(f, _ string) { named = append(named, f) },
 	}
 	for f, err := range NewParser().Parse(context.Background(), strings.NewReader(report), pc) {
 		if err != nil {

@@ -27,7 +27,7 @@ func parse(report string) outcome {
 	var o outcome
 	pc := domain.ParseContext{
 		RecordError: func(re domain.RecordError) { o.errors = append(o.errors, re) },
-		Scanner:     func(f string) { o.named = append(o.named, f) },
+		Scanner:     func(f, _ string) { o.named = append(o.named, f) },
 	}
 	for f, err := range NewParser().Parse(context.Background(), strings.NewReader(report), pc) {
 		if err != nil {

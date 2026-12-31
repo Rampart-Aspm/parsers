@@ -2,13 +2,13 @@
 package main
 
 import (
-	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"iter"
+	"slices"
 	"strings"
 
 	"github.com/rampart-aspm/parsers/pkg/domain"
@@ -28,6 +28,9 @@ func (p *Parser) Name() string { return "prowler-json" }
 func (p *Parser) Detect(head []byte, filename string, contentType string) int {
 	s := string(head)
 	score := 0
+	if strings.Contains(s, `"event_code"`) && strings.Contains(s, `"finding_info"`) && strings.Contains(s, `"Prowler"`) {
+		score += 90
+	}
 	if strings.Contains(s, `"CheckID"`) || strings.Contains(s, `"check_id"`) {
 		score += 40
 	}
@@ -68,117 +71,172 @@ type prowlerFinding struct {
 	} `json:"Remediation"`
 }
 
-// Parse streams failed and warning findings from a Prowler report.
+// ocsfFinding is a record of Prowler 4 and later: a Detection Finding of the Open Cybersecurity Schema Framework.
+type ocsfFinding struct {
+	Metadata struct {
+		EventCode string `json:"event_code"` // the check
+		Product   struct {
+			Version string `json:"version"`
+		} `json:"product"`
+	} `json:"metadata"`
+	Severity    string `json:"severity"`
+	Status      string `json:"status"`      // New, or Suppressed for what is on the mute list
+	StatusCode  string `json:"status_code"` // PASS | FAIL | MANUAL
+	Detail      string `json:"status_detail"`
+	Risk        string `json:"risk_details"`
+	FindingInfo struct {
+		Title string `json:"title"`
+		Desc  string `json:"desc"`
+	} `json:"finding_info"`
+	Resources []struct {
+		UID       string `json:"uid"`
+		Name      string `json:"name"`
+		Type      string `json:"type"`
+		Namespace string `json:"namespace"`
+	} `json:"resources"`
+	Remediation struct {
+		Desc string `json:"desc"`
+	} `json:"remediation"`
+	Cloud struct {
+		Account struct {
+			UID string `json:"uid"`
+		} `json:"account"`
+	} `json:"cloud"`
+}
+
+var errStop = errors.New("stop")
+
+// record is one check of one resource, whatever the version of Prowler that wrote it.
+type record struct {
+	native  prowlerFinding
+	ocsf    ocsfFinding
+	skipped bool // it passed, a person has to look at it, or it is on the mute list
+}
+
+func read(raw json.RawMessage) (record, error) {
+	var r record
+	if err := parseutil.Shape(raw, &r.ocsf); err != nil {
+		return r, err
+	}
+	if r.ocsf.Metadata.EventCode != "" {
+		r.skipped = !strings.EqualFold(r.ocsf.StatusCode, "FAIL") || strings.EqualFold(r.ocsf.Status, "Suppressed")
+		return r, nil
+	}
+	if err := parseutil.Shape(raw, &r.native); err != nil {
+		return r, err
+	}
+	if r.native.CheckID == "" {
+		return r, &domain.RecordError{Message: "it names no check: only Prowler's formats json-ocsf and json are read"}
+	}
+	switch strings.ToUpper(strings.TrimSpace(r.native.Status)) {
+	case "FAIL", "WARNING", "WARN":
+	default:
+		r.skipped = true
+	}
+	return r, nil
+}
+
+// Parse streams the failed checks of a Prowler report: a list, or one record in each line.
 func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext) iter.Seq2[domain.RawFinding, error] {
 	return func(yield func(domain.RawFinding, error) bool) {
-		br := bufio.NewReader(r)
-		peek, _ := br.Peek(256)
-		trimmed := bytes.TrimSpace(peek)
-
-		dec := json.NewDecoder(br)
-
-		if len(trimmed) > 0 && trimmed[0] == '[' {
-			_ = parseutil.ArrayWith(dec, pc, "root", func() error {
-				var pf prowlerFinding
-				raw, err := parseutil.Element(dec, &pf)
-				if err != nil {
-					return err
-				}
-				if !p.yieldFinding(ctx, pf, raw, yield) {
-					return io.EOF
-				}
+		version := ""
+		err := parseutil.Records(r, pc, func(raw json.RawMessage) error {
+			rec, err := read(raw)
+			if err != nil {
+				return err
+			}
+			if v := rec.ocsf.Metadata.Product.Version; v != "" {
+				version = v
+			}
+			if rec.skipped {
 				return nil
-			})
-			return
-		}
-
-		// Or line-delimited JSON
-		scanner := bufio.NewScanner(br)
-		buf := make([]byte, 64*1024)
-		scanner.Buffer(buf, 10*1024*1024)
-
-		lineIdx := 0
-		for scanner.Scan() {
-			if ctx.Err() != nil {
-				return
 			}
-			lineIdx++
-			line := strings.TrimSpace(scanner.Text())
-			if line == "" {
-				continue
+			rf := rec.finding(raw)
+			if ctx.Err() != nil || !yield(rf, nil) {
+				return errStop
 			}
-
-			var pf prowlerFinding
-			if err := json.Unmarshal([]byte(line), &pf); err != nil {
-				if pc.RecordError != nil {
-					pc.RecordError(domain.RecordError{
-						Where:   fmt.Sprintf("line:%d", lineIdx),
-						Message: err.Error(),
-					})
-				}
-				continue
-			}
-
-			if !p.yieldFinding(ctx, pf, []byte(line), yield) {
-				return
-			}
+			return nil
+		})
+		switch {
+		case errors.Is(err, errStop):
+		case err != nil:
+			yield(domain.RawFinding{}, fmt.Errorf("prowler: %w", err))
+		case pc.Scanner != nil:
+			pc.Scanner(family, version)
 		}
 	}
 }
 
-func (p *Parser) yieldFinding(ctx context.Context, pf prowlerFinding, raw []byte, yield func(domain.RawFinding, error) bool) bool {
-	if pf.CheckID == "" {
-		return true
+func (r record) finding(raw json.RawMessage) domain.RawFinding {
+	if r.ocsf.Metadata.EventCode == "" {
+		return nativeFinding(r.native, raw)
 	}
-
-	status := strings.ToUpper(strings.TrimSpace(pf.Status))
-	if status != "FAIL" && status != "WARNING" && status != "WARN" {
-		return true // skip PASS / INFO
+	o := r.ocsf
+	key, address, typ := "", "", ""
+	if len(o.Resources) > 0 {
+		res := o.Resources[0]
+		key, address, typ = res.UID, res.Name, res.Type
+		if res.Namespace != "" { // the uid of a Kubernetes object changes when it is made again
+			key = res.Namespace + "/" + res.Name
+		}
+		if key == "" {
+			key = res.Name
+		}
+		if address == "" {
+			address = key
+		}
 	}
+	// Names such as "AppInsights" are the same in every subscription.
+	if acct := o.Cloud.Account.UID; acct != "" && !strings.Contains(key, acct) {
+		key = strings.Trim(acct+"/"+key, "/")
+		if address == "" {
+			address = acct
+		}
+	}
+	return finding(o.Metadata.EventCode, o.FindingInfo.Title, o.Severity, []string{o.FindingInfo.Desc, o.Detail}, o.Risk, o.Remediation.Desc,
+		domain.ResourceLocation{Address: address, Key: key, Type: typ}, o.Metadata.Product.Version, raw)
+}
 
-	sev := domain.ParseSeverity(pf.Severity)
+func nativeFinding(pf prowlerFinding, raw json.RawMessage) domain.RawFinding {
+	address, key := pf.ResourceID, pf.ResourceARN
+	if address == "" {
+		address = key
+	}
+	if key == "" { // Azure and Google Cloud have no ARN: without a key every resource of a check would be one finding
+		key = address
+	}
+	return finding(pf.CheckID, pf.CheckTitle, pf.Severity, []string{pf.Description}, pf.Risk, pf.Remediation.Recommendation.Text,
+		domain.ResourceLocation{Address: address, Key: key, Type: pf.ServiceName}, "", raw)
+}
+
+const family = "prowler"
+
+func finding(check, title, severity string, about []string, risk, fix string, res domain.ResourceLocation, version string, raw json.RawMessage) domain.RawFinding {
+	sev := domain.ParseSeverity(severity)
 	if sev == domain.SeverityUnknown || sev == "" {
 		sev = domain.SeverityMedium
 	}
-
-	resource := pf.ResourceID
-	if resource == "" {
-		resource = pf.ResourceARN
+	if title == "" {
+		title = check
 	}
-
-	desc := pf.Description
-	if pf.Risk != "" {
-		desc += "\n\nRisk: " + pf.Risk
+	var parts []string
+	for _, s := range about {
+		if s != "" && !slices.Contains(parts, s) {
+			parts = append(parts, s)
+		}
 	}
-	if pf.Remediation.Recommendation.Text != "" {
-		desc += "\n\nRemediation:\n" + pf.Remediation.Recommendation.Text
+	if risk != "" {
+		parts = append(parts, "Risk: "+risk)
 	}
-
+	if fix != "" {
+		parts = append(parts, "Remediation:\n"+fix)
+	}
 	var attrs map[string]any
-	if len(raw) > 0 {
-		_ = json.Unmarshal(raw, &attrs)
+	_ = json.Unmarshal(raw, &attrs)
+	return domain.RawFinding{
+		RuleID: check, RuleName: title, ScannerFamily: family, ScannerVersion: version, Category: domain.CategoryCSPM,
+		ToolRecordID: check + ":" + res.Address, ToolSeverity: severity, Severity: sev,
+		Title: title + ": " + res.Address, Description: strings.Join(parts, "\n\n"),
+		Location: domain.Location{Resource: &res}, Attributes: attrs, RawPayload: raw,
 	}
-
-	rf := domain.RawFinding{
-		RuleID:        pf.CheckID,
-		RuleName:      pf.CheckTitle,
-		ScannerFamily: "prowler",
-		Category:      domain.CategoryCSPM,
-		ToolRecordID:  fmt.Sprintf("%s:%s", pf.CheckID, resource),
-		ToolSeverity:  pf.Severity,
-		Severity:      sev,
-		Title:         fmt.Sprintf("%s: %s", pf.CheckTitle, resource),
-		Description:   desc,
-		Location: domain.Location{
-			Resource: &domain.ResourceLocation{
-				Address: resource,
-				Key:     pf.ResourceARN,
-				Type:    pf.ServiceName,
-			},
-		},
-		Attributes: attrs,
-		RawPayload: raw,
-	}
-
-	return yield(rf, nil)
 }

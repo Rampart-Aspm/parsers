@@ -79,12 +79,13 @@ const hiddenLines = "requires login"
 func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext) iter.Seq2[domain.RawFinding, error] {
 	return func(yield func(domain.RawFinding, error) bool) {
 		dec := json.NewDecoder(r)
-		version := ""
+		version, scanned := "", false
 		err := parseutil.Object(dec, func(key string) error {
 			switch key {
 			case "version":
 				return dec.Decode(&version)
 			case "results":
+				scanned = true
 				return parseutil.ArrayWith(dec, pc, "results", func() error {
 					var res result
 					raw, err := parseutil.Element(dec, &res)
@@ -104,6 +105,9 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 		})
 		if err != nil && !errors.Is(err, errStop) {
 			yield(domain.RawFinding{}, fmt.Errorf("semgrep: %w", err))
+		}
+		if err == nil && scanned && pc.Scanner != nil {
+			pc.Scanner("semgrep", version)
 		}
 	}
 }

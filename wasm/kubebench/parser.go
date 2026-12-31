@@ -116,7 +116,7 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 			return
 		}
 		if scanned && pc.Scanner != nil {
-			pc.Scanner("kube-bench")
+			pc.Scanner("kube-bench", "") // its "version" is the one of the benchmark
 		}
 	}
 }

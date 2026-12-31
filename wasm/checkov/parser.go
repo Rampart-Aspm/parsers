@@ -4,12 +4,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"iter"
 	"strings"
 
 	"github.com/rampart-aspm/parsers/pkg/domain"
+	"github.com/rampart-aspm/parsers/pkg/parseutil"
 )
 
 // Parser reads Checkov JSON reports.
@@ -61,139 +63,67 @@ type checkovFinding struct {
 	CheckClass    string `json:"check_class"`
 }
 
-// Parse streams failed checks from a Checkov JSON report.
+var errStop = errors.New("stop")
+
+// Parse streams failed checks from a Checkov JSON report: one object, or a list of them when Checkov looked at more than one framework.
 func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext) iter.Seq2[domain.RawFinding, error] {
 	return func(yield func(domain.RawFinding, error) bool) {
-		dec := json.NewDecoder(r)
-
-		// Checkov can produce a single object or an array of check_type reports
-		tok, err := dec.Token()
-		if err != nil {
-			yield(domain.RawFinding{}, err)
-			return
-		}
-
-		if tok == json.Delim('[') {
-			for dec.More() {
-				if ctx.Err() != nil {
-					return
-				}
-				if err := p.parseReportObject(ctx, dec, pc, yield); err != nil {
-					return
-				}
-			}
-			_, _ = dec.Token() // closing ']'
-			return
-		}
-
-		if tok == json.Delim('{') {
-			_ = p.walkReportKeys(ctx, dec, pc, yield)
+		version := ""
+		err := parseutil.OneOrMany(r, pc, func(dec *json.Decoder) error { return walkReport(ctx, dec, pc, &version, yield) })
+		switch {
+		case errors.Is(err, errStop):
+		case err != nil:
+			yield(domain.RawFinding{}, fmt.Errorf("checkov: %w", err))
+		case pc.Scanner != nil:
+			pc.Scanner("checkov", version)
 		}
 	}
 }
 
-func (p *Parser) parseReportObject(ctx context.Context, dec *json.Decoder, pc domain.ParseContext, yield func(domain.RawFinding, error) bool) error {
-	tok, err := dec.Token()
-	if err != nil {
-		return err
-	}
-	if tok != json.Delim('{') {
-		var skip any
-		return dec.Decode(&skip)
-	}
-	return p.walkReportKeys(ctx, dec, pc, yield)
-}
-
-func (p *Parser) walkReportKeys(ctx context.Context, dec *json.Decoder, pc domain.ParseContext, yield func(domain.RawFinding, error) bool) error {
-	for dec.More() {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		tKey, err := dec.Token()
-		if err != nil {
-			return err
-		}
-		key, ok := tKey.(string)
-		if !ok {
-			continue
-		}
-
-		if key == "results" {
-			tok, err := dec.Token()
-			if err != nil {
-				return err
-			}
-			if tok != json.Delim('{') {
-				var skip any
-				_ = dec.Decode(&skip)
-				continue
-			}
-
-			for dec.More() {
-				rKeyTok, err := dec.Token()
-				if err != nil {
-					return err
+func walkReport(ctx context.Context, dec *json.Decoder, pc domain.ParseContext, version *string, yield func(domain.RawFinding, error) bool) error {
+	known := false
+	err := parseutil.Object(dec, func(key string) error {
+		switch key {
+		case "results":
+			return parseutil.Object(dec, func(key string) error {
+				if key != "failed_checks" {
+					return parseutil.Skip(dec)
 				}
-				rKey, ok := rKeyTok.(string)
-				if !ok {
-					continue
-				}
-
-				if rKey == "failed_checks" {
-					tok, err := dec.Token()
-					if err != nil {
+				known = true
+				return parseutil.ArrayWith(dec, pc, "results.failed_checks", func() error {
+					var cf checkovFinding
+					if _, err := parseutil.Element(dec, &cf); err != nil {
 						return err
 					}
-					if tok != json.Delim('[') {
-						var skip any
-						_ = dec.Decode(&skip)
-						continue
+					if cf.CheckID == "" {
+						return nil
 					}
-
-					idx := 0
-					for dec.More() {
-						if ctx.Err() != nil {
-							return ctx.Err()
-						}
-						var cf checkovFinding
-						if err := dec.Decode(&cf); err != nil {
-							if pc.RecordError != nil {
-								pc.RecordError(domain.RecordError{
-									Where:   fmt.Sprintf("results.failed_checks[%d]", idx),
-									Message: err.Error(),
-								})
-							}
-							idx++
-							continue
-						}
-						idx++
-
-						if cf.CheckID == "" {
-							continue
-						}
-
-						rf := p.toRawFinding(cf)
-						if !yield(rf, nil) {
-							return nil
-						}
+					if ctx.Err() != nil || !yield(toRawFinding(cf), nil) {
+						return errStop
 					}
-					_, _ = dec.Token() // closing ']'
-				} else {
-					var skip any
-					_ = dec.Decode(&skip)
-				}
+					return nil
+				})
+			})
+		case "summary":
+			var sum struct {
+				Version string `json:"checkov_version"`
 			}
-			_, _ = dec.Token() // closing '}' of results
-		} else {
-			var skip any
-			_ = dec.Decode(&skip)
+			err := dec.Decode(&sum)
+			*version = sum.Version
+			return err
+		case "checkov_version": // without anything to look at, the summary is the whole report
+			known = true
+			return dec.Decode(version)
 		}
+		return parseutil.Skip(dec)
+	})
+	if err == nil && !known {
+		return &domain.RecordError{Message: "it has no results of Checkov"}
 	}
-	_, _ = dec.Token() // closing '}' of report
-	return nil
+	return err
 }
 
-func (p *Parser) toRawFinding(cf checkovFinding) domain.RawFinding {
+func toRawFinding(cf checkovFinding) domain.RawFinding {
 	sev := domain.ParseSeverity(cf.Severity)
 	if sev == domain.SeverityUnknown || sev == "" {
 		sev = domain.SeverityMedium

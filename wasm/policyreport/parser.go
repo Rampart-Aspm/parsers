@@ -82,7 +82,7 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 		}
 		if whole && !unreadable && pc.Scanner != nil { // a result that could not be read may be one that is still found
 			for _, f := range engines {
-				pc.Scanner(f)
+				pc.Scanner(f, "")
 			}
 		}
 	}

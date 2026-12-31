@@ -7,7 +7,7 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 dest="$here/charts/rampart-parsers/manifests"
 check=0; [[ "${1:-}" == "--check" ]] && check=1
 want=$(mktemp -d); trap 'rm -rf "$want"' EXIT
-for f in "$here"/wasm/*/parser.yaml "$here"/lua/*/parser.yaml; do
+for f in "$here"/wasm/*/parser.yaml; do
   [[ -f "$f" ]] || continue
   name=$(awk '/^metadata:/{m=1;next} m && /^  name:/{print $2; exit}' "$f")
   [[ -n "$name" ]] || { echo "no metadata.name in $f" >&2; exit 1; }

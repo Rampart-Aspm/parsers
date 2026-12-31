@@ -17,7 +17,7 @@ Rampart's own chart includes it as `parsers`, on by default, so `parsers.default
 
 ## Where the manifests come from
 
-Each parser's manifest is the `parser.yaml` next to its code (`wasm/<name>/` or `lua/<name>/`). `manifests/` holds a copy of
+Each parser's manifest is the `parser.yaml` next to its code (`wasm/<name>/`). `manifests/` holds a copy of
 each, written by `scripts/sync-chart.sh`; CI (`scripts/check-chart.sh`) fails when a copy is stale and checks that every
 resource the chart renders has exactly the spec of its manifest. The template names no parser.
 

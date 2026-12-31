@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"iter"
@@ -11,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/rampart-aspm/parsers/pkg/domain"
+	"github.com/rampart-aspm/parsers/pkg/parseutil"
 )
 
 // Parser reads Snyk JSON reports.
@@ -62,113 +64,51 @@ type snykFinding struct {
 	From []string `json:"from"`
 }
 
-// Parse streams findings from a Snyk JSON report.
+var errStop = errors.New("stop")
+
+// Parse streams findings from a Snyk JSON report: one project, or a list of them. Snyk does not write its version.
 func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext) iter.Seq2[domain.RawFinding, error] {
 	return func(yield func(domain.RawFinding, error) bool) {
-		dec := json.NewDecoder(r)
-
-		tok, err := dec.Token()
-		if err != nil {
-			yield(domain.RawFinding{}, err)
-			return
-		}
-
-		if tok == json.Delim('[') {
-			// Multi-project array
-			for dec.More() {
-				if ctx.Err() != nil {
-					return
-				}
-				if err := p.parseProjectObject(ctx, dec, pc, yield); err != nil {
-					return
-				}
-			}
-			_, _ = dec.Token() // closing ']'
-			return
-		}
-
-		if tok == json.Delim('{') {
-			_ = p.walkProjectKeys(ctx, dec, pc, yield)
+		err := parseutil.OneOrMany(r, pc, func(dec *json.Decoder) error { return walkProject(ctx, dec, pc, yield) })
+		switch {
+		case errors.Is(err, errStop):
+		case err != nil:
+			yield(domain.RawFinding{}, fmt.Errorf("snyk: %w", err))
+		case pc.Scanner != nil:
+			pc.Scanner("snyk", "")
 		}
 	}
 }
 
-func (p *Parser) parseProjectObject(ctx context.Context, dec *json.Decoder, pc domain.ParseContext, yield func(domain.RawFinding, error) bool) error {
-	tok, err := dec.Token()
-	if err != nil {
-		return err
-	}
-	if tok != json.Delim('{') {
-		var skip any
-		return dec.Decode(&skip)
-	}
-	return p.walkProjectKeys(ctx, dec, pc, yield)
-}
-
-func (p *Parser) walkProjectKeys(ctx context.Context, dec *json.Decoder, pc domain.ParseContext, yield func(domain.RawFinding, error) bool) error {
-	for dec.More() {
-		if ctx.Err() != nil {
-			return ctx.Err()
+func walkProject(ctx context.Context, dec *json.Decoder, pc domain.ParseContext, yield func(domain.RawFinding, error) bool) error {
+	scanned := false
+	err := parseutil.Object(dec, func(key string) error {
+		if key != "vulnerabilities" {
+			return parseutil.Skip(dec)
 		}
-		tKey, err := dec.Token()
-		if err != nil {
-			return err
-		}
-		key, ok := tKey.(string)
-		if !ok {
-			continue
-		}
-
-		if key == "vulnerabilities" {
-			tok, err := dec.Token()
-			if err != nil {
+		scanned = true
+		return parseutil.ArrayWith(dec, pc, "vulnerabilities", func() error {
+			var sf snykFinding
+			if _, err := parseutil.Element(dec, &sf); err != nil {
 				return err
 			}
-			if tok != json.Delim('[') {
-				var skip any
-				_ = dec.Decode(&skip)
-				continue
+			if sf.ID == "" {
+				return nil
 			}
-
-			idx := 0
-			for dec.More() {
-				if ctx.Err() != nil {
-					return ctx.Err()
-				}
-				var sf snykFinding
-				if err := dec.Decode(&sf); err != nil {
-					if pc.RecordError != nil {
-						pc.RecordError(domain.RecordError{
-							Where:   fmt.Sprintf("vulnerabilities[%d]", idx),
-							Message: err.Error(),
-						})
-					}
-					idx++
-					continue
-				}
-				idx++
-
-				if sf.ID == "" {
-					continue
-				}
-
-				raw, _ := json.Marshal(sf)
-				rf := p.toRawFinding(sf, raw)
-				if !yield(rf, nil) {
-					return nil
-				}
+			raw, _ := json.Marshal(sf)
+			if ctx.Err() != nil || !yield(toRawFinding(sf, raw), nil) {
+				return errStop
 			}
-			_, _ = dec.Token() // closing ']'
-		} else {
-			var skip any
-			_ = dec.Decode(&skip)
-		}
+			return nil
+		})
+	})
+	if err == nil && !scanned { // {"ok": false, "error": ...}: the test did not run, so what it found before is not gone
+		return &domain.RecordError{Message: "it has no vulnerabilities key: Snyk writes this when the test of a project failed"}
 	}
-	_, _ = dec.Token() // closing '}'
-	return nil
+	return err
 }
 
-func (p *Parser) toRawFinding(sf snykFinding, raw json.RawMessage) domain.RawFinding {
+func toRawFinding(sf snykFinding, raw json.RawMessage) domain.RawFinding {
 	sev := domain.ParseSeverity(sf.Severity)
 	if sev == domain.SeverityUnknown || sev == "" {
 		sev = domain.SeverityMedium

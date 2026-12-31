@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"iter"
@@ -70,16 +71,24 @@ type dcDependency struct {
 	Vulnerabilities []dcVulnerability `json:"vulnerabilities"`
 }
 
+var errStop = errors.New("stop")
+
 // Parse streams findings from a Dependency-Check JSON report.
 func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext) iter.Seq2[domain.RawFinding, error] {
 	return func(yield func(domain.RawFinding, error) bool) {
 		dec := json.NewDecoder(r)
 		scanned := false
+		var by struct {
+			Version string `json:"engineVersion"`
+		}
 
 		err := parseutil.Object(dec, func(key string) error {
-			if key != "dependencies" {
-				var skip any
-				return dec.Decode(&skip)
+			switch key {
+			case "dependencies":
+			case "scanInfo":
+				return dec.Decode(&by)
+			default:
+				return parseutil.Skip(dec)
 			}
 			scanned = true
 
@@ -104,19 +113,20 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 
 				for _, vuln := range dep.Vulnerabilities {
 					rf := p.toRawFinding(vuln, dep, purl, raw)
+					rf.ScannerVersion = by.Version
 					if !yield(rf, nil) {
-						return io.EOF
+						return errStop
 					}
 				}
 				return nil
 			})
 		})
 
-		if err != nil && err != io.EOF && !strings.Contains(err.Error(), "stop") {
-			yield(domain.RawFinding{}, err)
+		if err != nil && !errors.Is(err, errStop) {
+			yield(domain.RawFinding{}, fmt.Errorf("dependency-check: %w", err))
 		}
 		if err == nil && scanned && pc.Scanner != nil {
-			pc.Scanner("dependency-check")
+			pc.Scanner("dependency-check", by.Version)
 		}
 	}
 }

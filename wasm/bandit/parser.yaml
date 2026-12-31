@@ -1,0 +1,30 @@
+apiVersion: rampart.aspm.dev/v1alpha1
+kind: ClusterParser
+metadata:
+  name: bandit
+spec:
+  category: sast
+  runtime: wasm
+  description: Bandit Python SAST vulnerability report
+  detect:
+    filenames:
+    - '*bandit*'
+    filenameWeight: 10
+    rules:
+    - allOf:
+      - '"results"'
+      - '"metrics"'
+      weight: 40
+    - allOf:
+      - '"test_id"'
+      - '"test_name"'
+      weight: 40
+    - allOf:
+      - '"issue_severity"'
+      - '"issue_confidence"'
+      weight: 15
+  source:
+    oci: ghcr.io/rampart-aspm/parsers/bandit:v1
+  limits:
+    maxMemoryMB: 256
+    timeoutSeconds: 60

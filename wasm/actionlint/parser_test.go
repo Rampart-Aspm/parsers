@@ -26,7 +26,7 @@ func parse(report string) outcome {
 	var o outcome
 	pc := domain.ParseContext{
 		RecordError: func(re domain.RecordError) { o.errors = append(o.errors, re) },
-		Scanner:     func(f string) { o.named = append(o.named, f) },
+		Scanner:     func(f, _ string) { o.named = append(o.named, f) },
 	}
 	for f, err := range NewParser().Parse(context.Background(), strings.NewReader(report), pc) {
 		if err != nil {
@@ -193,7 +193,7 @@ func TestReports(t *testing.T) {
 }
 
 func TestTheReaderCanStop(t *testing.T) {
-	for range NewParser().Parse(context.Background(), strings.NewReader(file(t, "array.json")), domain.ParseContext{Scanner: func(string) { t.Error("named after a stop") }}) {
+	for range NewParser().Parse(context.Background(), strings.NewReader(file(t, "array.json")), domain.ParseContext{Scanner: func(string, string) { t.Error("named after a stop") }}) {
 		break
 	}
 }

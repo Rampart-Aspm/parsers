@@ -185,7 +185,7 @@ func (p *Parser) Parse(ctx context.Context, r io.Reader, pc domain.ParseContext)
 		}
 		// Without scan.type the kind of an empty report is not known, so it is not said.
 		if err == nil && scanned && sc != nil && sc.Type != "" && !strings.EqualFold(sc.Status, "failure") && pc.Scanner != nil {
-			pc.Scanner("gitlab-" + kind(vulnerability{}, sc))
+			pc.Scanner("gitlab-"+kind(vulnerability{}, sc), sc.Scanner.Version)
 		}
 	}
 }
